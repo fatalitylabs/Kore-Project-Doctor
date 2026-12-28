@@ -2,7 +2,7 @@
 
 Diagnóstico estático e somente leitura para projetos de software. Identifica sinais de problemas de qualidade, segurança e estrutura e gera relatórios para orientar uma revisão humana.
 
-## Versão 1.3.0
+## Versão 1.4.0
 
 Este repositório contém o manifesto `kore.json`, a interface visual para Kore em `index.js` + `style.css`, um núcleo de análise em Python, interface de linha de comando, relatórios Markdown/JSON e testes automatizados.
 
@@ -20,7 +20,7 @@ Este repositório contém o manifesto `kore.json`, a interface visual para Kore 
 
 ## Plugin Kore
 
-No Kore Desktop, abra Preferências → Loja de plugins → Instalar via repositório e informe o endereço deste GitHub. O plugin adiciona o botão Project Doctor à interface. Selecione manualmente uma pasta de projeto e clique em Analisar projeto. Os relatórios podem ser exportados em JSON ou Markdown.
+No Kore Desktop, abra Preferências → Loja de plugins → Instalar via repositório e informe o endereço deste GitHub. O plugin adiciona o botão Project Doctor à interface. Selecione manualmente uma pasta de projeto e clique em Analisar projeto. Os relatórios podem ser exportados em JSON ou Markdown. Cada achado inclui orientação de correção e um prompt contextualizado, pronto para copiar para um agente de IA do Kore. O agente deve confirmar o contexto antes de editar, propor alterações mínimas e executar testes.
 
 O plugin lê somente arquivos selecionados pelo usuário, não executa código, não envia dados à rede e não grava dentro do projeto analisado. O limite é de 5.000 arquivos, 100 MB de leitura total e 1 MB por arquivo. A análise é heurística e cobre arquivos de código reconhecidos pelo scanner.
 
@@ -85,13 +85,13 @@ python -m unittest discover -s tests -v
 node --test tests/plugin.test.cjs
 ```
 
-## Limitações da versão 1.3
+## Limitações da versão 1.4
 
 - A análise de segurança usa padrões locais, não uma base de CVEs.
 - Não resolve dependências transitivas nem verifica vulnerabilidades online.
 - A detecção de tecnologias e dependências é inicial.
 - Não substitui linters, compiladores, testes, SAST especializado ou revisão profissional.
-- Não aplica correções automáticas.
+- Não aplica correções automáticas: fornece recomendações e prompts para o agente de IA, que deve validar o contexto e obter autorização para ações destrutivas.
 
 ## Próximas etapas
 
@@ -99,7 +99,7 @@ node --test tests/plugin.test.cjs
 - Integração opcional com linters instalados localmente.
 - Auditoria de dependências com fontes de vulnerabilidades verificáveis.
 - Métricas de arquitetura e complexidade.
-- Dashboard refinado do Kore com filtros, busca de achados e exportação local de relatórios.
+- Dashboard refinado do Kore com filtros, busca de achados, orientações de correção e prompts copiáveis para agentes de IA.
 - Sugestões de correção e patches com aprovação explícita.
 
 ## Licença
