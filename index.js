@@ -92,11 +92,11 @@
   }
 
   function isIntentionalRetryCatch(lines,index) {
-    const before = lines.slice(Math.max(0,index-8),index).join("\\n");
-    const after = lines.slice(index+1,Math.min(lines.length,index+9)).join("\\n");
-    return /for\\s+\\w+\\s+in\\s+range\\s*\\(/.test(before)
-      && /\\braise\\b/.test(after)
-      && /\\bsleep\\s*\\(/.test(after);
+    const before = lines.slice(Math.max(0,index-8),index).join("\n");
+    const after = lines.slice(index+1,Math.min(lines.length,index+9)).join("\n");
+    return /for\s+\w+\s+in\s+range\s*\(/.test(before)
+      && /\braise\b/.test(after)
+      && /\bsleep\s*\(/.test(after);
   }
 
   function scanFiles(inputFiles) {
