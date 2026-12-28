@@ -108,7 +108,7 @@
     findings.sort((a,b)=>(ORDER[a.severity]-ORDER[b.severity]) || a.file.localeCompare(b.file) || ((a.line||0)-(b.line||0)));
     const severity = {critical:0,high:0,medium:0,low:0};
     findings.forEach(item => severity[item.severity]++);
-    return {product:"Kore Project Doctor",version:"1.4.7",generatedAt:new Date().toISOString(),summary:{sourceFiles,findings:findings.length,severity,skippedLarge,skippedUnreadable},languages,findings};
+    return {product:"Kore Project Doctor",version:"1.4.8",generatedAt:new Date().toISOString(),summary:{sourceFiles,findings:findings.length,severity,skippedLarge,skippedUnreadable},languages,findings};
   }
 
   function markdownReport(report) {
@@ -148,7 +148,7 @@
     const logo=el("div","kpd-logo","✳"),brandCopy=el("div","kpd-brand-copy");
     brandCopy.append(el("div","kpd-brand-title","Kore Project Doctor"),el("div","kpd-brand-subtitle","DIAGNÓSTICO LOCAL  •  SOMENTE LEITURA"));
     brand.append(logo,brandCopy);
-    const headerRight=el("div","kpd-header-actions"),version=el("span","kpd-version","v1.4.7"),close=el("button","kpd-close","×");
+    const headerRight=el("div","kpd-header-actions"),version=el("span","kpd-version","v1.4.8"),close=el("button","kpd-close","×");
     close.type="button";close.setAttribute("aria-label","Fechar painel");headerRight.append(version,close);header.append(brand,headerRight);
     const intro=el("div","kpd-intro");
     intro.append(el("span","kpd-eyebrow","INSPEÇÃO ESTÁTICA"),el("h2","kpd-heading","Entenda a saúde do seu projeto."),el("p","kpd-subheading","Encontre sinais de risco, qualidade e manutenção. A análise é local e não modifica seus arquivos."));
@@ -177,8 +177,8 @@
 
     const projectLabel=el("div","kpd-section-heading");
     projectLabel.append(el("span","","01 / PROJETO"),el("small","","Selecione uma pasta para começar"));
-    const picker=el("input","kpd-native-picker");picker.type="file";picker.multiple=true;picker.setAttribute("webkitdirectory","");picker.setAttribute("directory","");picker.setAttribute("aria-label","Selecionar pasta do projeto");
-    const drop=el("button","kpd-dropzone");drop.type="button";drop.setAttribute("aria-label","Escolher pasta do projeto");
+    const picker=el("input","kpd-native-picker");picker.type="file";picker.id="kpd-folder-picker";picker.multiple=true;picker.setAttribute("webkitdirectory","");picker.setAttribute("directory","");picker.setAttribute("aria-label","Selecionar pasta do projeto");
+    const drop=el("label","kpd-dropzone");drop.htmlFor=picker.id;drop.setAttribute("role","button");drop.setAttribute("tabindex","0");drop.setAttribute("aria-label","Selecionar pasta raiz do projeto");
     drop.setAttribute("style","display:flex!important;align-items:center!important;gap:16px!important;width:calc(100% - 42px)!important;min-height:116px!important;margin:0 21px!important;padding:18px!important;border:1px solid rgba(151,171,255,.42)!important;border-radius:18px!important;background:linear-gradient(135deg,rgba(91,112,190,.24),rgba(30,43,68,.88) 55%,rgba(19,27,43,.96))!important;box-shadow:0 12px 32px rgba(0,0,0,.22),inset 0 1px 0 rgba(255,255,255,.12)!important;color:#f4f6fc!important;text-align:left!important;cursor:pointer!important");
     const dropIcon=el("span","kpd-drop-icon","↥"),dropCopy=el("span","kpd-drop-copy");
     dropIcon.setAttribute("style","display:grid!important;place-items:center!important;flex:0 0 48px!important;width:48px!important;height:48px!important;border:1px solid rgba(164,181,255,.42)!important;border-radius:14px!important;background:linear-gradient(145deg,rgba(129,151,255,.3),rgba(91,111,207,.12))!important;color:#c5d0ff!important;font-size:25px!important");
@@ -190,7 +190,7 @@
     dropCopy.append(dropTitle,dropDescription);
     const dropMeta=el("span","kpd-drop-meta","ESCOLHER PASTA  →");
     dropMeta.setAttribute("style","display:block!important;flex:0 0 auto!important;max-width:135px!important;padding:8px 10px!important;border:1px solid rgba(166,181,255,.3)!important;border-radius:10px!important;background:rgba(112,132,225,.17)!important;color:#d4dcff!important;font-size:9px!important;font-weight:800!important;line-height:1.4!important;text-align:center!important;letter-spacing:.035em!important;overflow-wrap:anywhere!important");
-    drop.append(dropIcon,dropCopy,dropMeta);
+    drop.append(picker,dropIcon,dropCopy,dropMeta);
     const controls=el("div","kpd-controls");
     const scan=el("button","kpd-primary","Analisar projeto");scan.type="button";scan.disabled=true;
     const exportJson=el("button","kpd-secondary","JSON ↓");exportJson.type="button";exportJson.disabled=true;exportJson.setAttribute("aria-label","Exportar relatório JSON");
@@ -208,7 +208,7 @@
     const filters=el("div","kpd-filters");
     const results=el("div","kpd-results");
     const footer=el("footer","kpd-footer");footer.append(el("span","","◈  SOMENTE LEITURA"),el("span","","Sem execução · Sem rede · Sem alterações"));
-    panel.append(header,intro,guide,projectLabel,picker,drop,controls,status,summaryHeading,summary,findingsHeading,findingsTools,results,footer);
+    panel.append(header,intro,guide,projectLabel,drop,controls,status,summaryHeading,summary,findingsHeading,findingsTools,results,footer);
     root.append(launcher,panel);document.body.append(root);
     let selected=[],lastReport=null,activeFilter="all";
     const filterDefs=[["all","Todos"],["critical","Críticos"],["high","Altos"],["medium","Médios"],["low","Baixos"]];
@@ -258,7 +258,7 @@
     }
     launcher.addEventListener("click",()=>{panel.hidden=!panel.hidden;});
     close.addEventListener("click",()=>{panel.hidden=true;});
-    drop.addEventListener("click",()=>picker.click());
+    drop.addEventListener("keydown",event=>{if(event.key==="Enter"||event.key===" "){event.preventDefault();picker.click();}});
     picker.addEventListener("change",()=>{
       selected=Array.from(picker.files||[]);lastReport=null;scan.disabled=selected.length===0;exportJson.disabled=exportMd.disabled=true;reset.disabled=selected.length===0;
       summary.replaceChildren();results.replaceChildren();search.value="";activeFilter="all";
