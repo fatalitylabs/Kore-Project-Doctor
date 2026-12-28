@@ -2,11 +2,11 @@
 
 Diagnóstico estático e somente leitura para projetos de software. Identifica sinais de problemas de qualidade, segurança e estrutura e gera relatórios para orientar uma revisão humana.
 
-## Versão 1.0.0
+## Versão 1.1.0
 
-Este repositório contém o manifesto `kore.json`, um núcleo de análise em Python, interface de linha de comando, relatórios Markdown/JSON e testes automatizados.
+Este repositório contém o manifesto `kore.json`, a interface visual para Kore em `index.js` + `style.css`, um núcleo de análise em Python, interface de linha de comando, relatórios Markdown/JSON e testes automatizados.
 
-**Importante sobre a integração:** o formato público de execução de plugins do Kore ainda precisa ser confirmado. O manifesto segue os campos de identificação usados no formulário de publicação (ID e versão), mas o campo `entrypoint` não deve ser considerado prova de que o host executará diretamente o CLI Python. A publicação no catálogo e a execução integrada são etapas diferentes.
+**Integração do catálogo:** o plugin inclui os três arquivos consumidos pelo instalador da Loja de Plugins: `kore.json`, `index.js` e `style.css`. O manifesto declara somente a permissão `ui.inject`. A interface é um analisador local no navegador; não depende do CLI Python para funcionar. A compatibilidade final precisa ser testada no Kore Desktop instalado.
 
 ## Segurança por padrão
 
@@ -18,9 +18,15 @@ Este repositório contém o manifesto `kore.json`, um núcleo de análise em Pyt
 - Grava relatórios em um diretório de saída separado.
 - Omite caminhos absolutos locais dos relatórios para reduzir exposição de nomes de usuário e diretórios.
 
+## Plugin Kore
+
+No Kore Desktop, abra Preferências → Loja de plugins → Instalar via repositório e informe o endereço deste GitHub. O plugin adiciona o botão Project Doctor à interface. Selecione manualmente uma pasta de projeto e clique em Analisar projeto. Os relatórios podem ser exportados em JSON ou Markdown.
+
+O plugin lê somente arquivos selecionados pelo usuário, não executa código, não envia dados à rede e não grava dentro do projeto analisado. O limite é de 5.000 arquivos, 100 MB de leitura total e 1 MB por arquivo. A análise é heurística e cobre arquivos de código reconhecidos pelo scanner.
+
 ## Requisitos
 
-Python 3.11 ou superior.
+Python 3.11 ou superior para a CLI; Node.js 20 para executar os testes do plugin.
 
 ## Instalação
 
@@ -76,6 +82,7 @@ Os achados são heurísticos e não provam, isoladamente, que exista uma vulnera
 ```bash
 python -m pip install -e .
 python -m unittest discover -s tests -v
+node --test tests/plugin.test.cjs
 ```
 
 ## Limitações da versão 1.0
