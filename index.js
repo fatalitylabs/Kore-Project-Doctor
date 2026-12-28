@@ -69,8 +69,7 @@
     ["package.json",3],["pyproject.toml",3],["cargo.toml",3],["go.mod",3],
     ["pom.xml",3],["build.gradle",3],["build.gradle.kts",3],["composer.json",3],
     ["gemfile",3],["mix.exs",3],["pubspec.yaml",3],["deno.json",3],["deno.jsonc",3],
-    ["requirements.txt",2],["setup.py",2],["readme.md",1],["readme.txt",1],
-    ["readme",1],[".gitignore",1]
+    ["requirements.txt",2],["setup.py",2]
   ]);
   function detectProjectRoot(files) {
     const scores = new Map();
