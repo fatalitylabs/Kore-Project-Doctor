@@ -204,7 +204,7 @@ test("reports the same release version as the plugin manifest", () => {
   const manifest = require("../kore.json");
   const report = core.scanFiles([file("demo/app.js", "const ok = true;")]);
   assert.equal(report.version, manifest.version);
-  assert.equal(manifest.version, "1.5.2");
+  assert.equal(manifest.version, "1.5.3");
 });
 
 
@@ -231,4 +231,42 @@ test("prefers a nested project manifest over workspace-level documentation", () 
   ]);
   assert.ok(report.findings.some(item => item.code === "STR001"));
   assert.ok(report.findings.some(item => item.code === "STR002"));
+});
+
+
+test("ignores archived checkpoint copies when scanning source files", () => {
+  const report = core.scanFiles([
+    file("HyperForge/site/engine/stage.js", "const live = true;"),
+    file("HyperForge/checkpoints/RODADA2/site/engine/stage.js", "const archived = true;"),
+    file("HyperForge/checkpoints/RODADA2/DIST-site/engine/environment.js", "eval(input)")
+  ]);
+  assert.equal(report.summary.sourceFiles, 1);
+  assert.ok(!report.findings.some(item => item.file.includes("checkpoints")));
+});
+
+test("does not flag a broad exception used by a bounded retry with re-raise", () => {
+  const report = core.scanFiles([
+    file("HyperForge/tools/capture-commercial.py", [
+      "for attempt in range(3):",
+      "    try:",
+      "        op_revoke(api, license_id, 'cleanup')",
+      "        break",
+      "    except Exception:",
+      "        if attempt == 2:",
+      "            raise",
+      "        sleep(3)"
+    ].join("\\n")),
+    file("HyperForge/README.md", "# HyperForge"),
+    file("HyperForge/.gitignore", "node_modules/")
+  ]);
+  assert.ok(!report.findings.some(item => item.code === "BUG002"));
+});
+
+test("continues flagging broad exceptions without a bounded retry pattern", () => {
+  const report = core.scanFiles([
+    file("HyperForge/app.py", "try:\\n    run()\\nexcept Exception:\\n    pass"),
+    file("HyperForge/README.md", "# HyperForge"),
+    file("HyperForge/.gitignore", "node_modules/")
+  ]);
+  assert.ok(report.findings.some(item => item.code === "BUG002"));
 });
