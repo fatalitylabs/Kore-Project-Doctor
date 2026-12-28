@@ -204,5 +204,31 @@ test("reports the same release version as the plugin manifest", () => {
   const manifest = require("../kore.json");
   const report = core.scanFiles([file("demo/app.js", "const ok = true;")]);
   assert.equal(report.version, manifest.version);
-  assert.equal(manifest.version, "1.5.1");
+  assert.equal(manifest.version, "1.5.2");
+});
+
+
+test("detects a nested project root when a parent workspace is selected", () => {
+  const report = core.scanFiles([
+    file("Site/HyperForge-V18.3-Cinematic-Release/package.json", '{"name":"hyperforge"}'),
+    file("Site/HyperForge-V18.3-Cinematic-Release/README.md", "# HyperForge"),
+    file("Site/HyperForge-V18.3-Cinematic-Release/.gitignore", "node_modules/"),
+    file("Site/HyperForge-V18.3-Cinematic-Release/src/main.js", "const ready = true;")
+  ]);
+  assert.equal(core.detectProjectRoot([
+    file("Site/HyperForge-V18.3-Cinematic-Release/package.json", "{}"),
+    file("Site/HyperForge-V18.3-Cinematic-Release/README.md", "# HyperForge"),
+    file("Site/HyperForge-V18.3-Cinematic-Release/.gitignore", "node_modules/")
+  ]), "Site/HyperForge-V18.3-Cinematic-Release");
+  assert.ok(!report.findings.some(item => item.code === "STR001" || item.code === "STR002"));
+});
+
+test("prefers a nested project manifest over workspace-level documentation", () => {
+  const report = core.scanFiles([
+    file("workspace/README.md", "# Workspace"),
+    file("workspace/app/package.json", '{"name":"app"}'),
+    file("workspace/app/src/index.js", "const ready = true;")
+  ]);
+  assert.ok(report.findings.some(item => item.code === "STR001"));
+  assert.ok(report.findings.some(item => item.code === "STR002"));
 });

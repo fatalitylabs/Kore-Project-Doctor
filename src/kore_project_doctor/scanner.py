@@ -7,7 +7,7 @@ from collections import Counter
 from pathlib import Path
 from typing import Any
 
-VERSION = "1.5.1"
+VERSION = "1.5.2"
 MAX_FILE_BYTES = 1_000_000
 MAX_FILES = 10_000
 MAX_TOTAL_BYTES = 100_000_000
