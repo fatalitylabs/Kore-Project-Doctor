@@ -27,7 +27,8 @@
     for (const file of files) {
       const path = pathOf(file);
       if (!path || ignored(path)) continue;
-      if (!path.includes("/")) rootNames.add(path.toLowerCase());
+      const segments = path.split("/");
+      if (segments.length <= 2) rootNames.add(segments[segments.length - 1].toLowerCase());
       const dot = path.lastIndexOf("."), ext = dot >= 0 ? path.slice(dot).toLowerCase() : "";
       if (!SOURCE_EXT.has(ext)) continue;
       sourceFiles++;
