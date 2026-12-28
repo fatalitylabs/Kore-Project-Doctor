@@ -39,9 +39,9 @@ class ScannerTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             (root / "app.py").write_text(
-                'os.system(command)\\n'
-                'cur.execute("SELECT * FROM users WHERE id=" + user_id)\\n'
-                'except Exception:\\n',
+                'os.system(command)\n'
+                'cur.execute("SELECT * FROM users WHERE id=" + user_id)\n'
+                'except Exception:\n',
                 encoding="utf-8")
             codes = {item["code"] for item in scan_project(root)["findings"]}
             self.assertTrue({"SEC003", "SEC004", "BUG002"}.issubset(codes))
