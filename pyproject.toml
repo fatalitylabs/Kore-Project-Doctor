@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "kore-project-doctor"
-version = "1.4.0"
+version = "1.4.2"
 description = "Read-only static diagnostics for software projects"
 readme = "README.md"
 requires-python = ">=3.11"
