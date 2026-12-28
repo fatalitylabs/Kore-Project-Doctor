@@ -108,7 +108,7 @@
     findings.sort((a,b)=>(ORDER[a.severity]-ORDER[b.severity]) || a.file.localeCompare(b.file) || ((a.line||0)-(b.line||0)));
     const severity = {critical:0,high:0,medium:0,low:0};
     findings.forEach(item => severity[item.severity]++);
-    return {product:"Kore Project Doctor",version:"1.4.3",generatedAt:new Date().toISOString(),summary:{sourceFiles,findings:findings.length,severity,skippedLarge,skippedUnreadable},languages,findings};
+    return {product:"Kore Project Doctor",version:"1.4.4",generatedAt:new Date().toISOString(),summary:{sourceFiles,findings:findings.length,severity,skippedLarge,skippedUnreadable},languages,findings};
   }
 
   function markdownReport(report) {
@@ -131,11 +131,14 @@
     return out.join("\n");
   }
   globalThis.KoreProjectDoctorCore = Object.freeze({scanFiles,markdownReport,buildAgentPrompt,enrichFinding});
-  if (typeof document === "undefined" || document.getElementById("kpd-root")) return;
+  if (typeof document === "undefined") return;
   const el=(tag,cls,text)=>{const n=document.createElement(tag);if(cls)n.className=cls;if(text!==undefined)n.textContent=text;return n;};
 
   function init() {
-    if (!document.body || document.getElementById("kpd-root")) return;
+    if (!document.body) return;
+    const previousRoot=document.getElementById("kpd-root");
+    if(previousRoot) previousRoot.remove();
+    if(globalThis.__kpdEscapeHandler) document.removeEventListener("keydown",globalThis.__kpdEscapeHandler);
     const root=el("div"); root.id="kpd-root"; root.className="kpd-root";
     const launcher=el("button","kpd-launcher");
     launcher.type="button"; launcher.setAttribute("aria-label","Abrir Kore Project Doctor");
@@ -145,7 +148,7 @@
     const logo=el("div","kpd-logo","✳"),brandCopy=el("div","kpd-brand-copy");
     brandCopy.append(el("div","kpd-brand-title","Kore Project Doctor"),el("div","kpd-brand-subtitle","Diagnóstico local e somente leitura"));
     brand.append(logo,brandCopy);
-    const headerRight=el("div","kpd-header-actions"),version=el("span","kpd-version","v1.4.3"),close=el("button","kpd-close","×");
+    const headerRight=el("div","kpd-header-actions"),version=el("span","kpd-version","v1.4.4"),close=el("button","kpd-close","×");
     close.type="button";close.setAttribute("aria-label","Fechar painel");headerRight.append(version,close);header.append(brand,headerRight);
     const intro=el("div","kpd-intro");
     intro.append(el("span","kpd-eyebrow","INSPEÇÃO ESTÁTICA"),el("h2","kpd-heading","Entenda a saúde do seu projeto."),el("p","kpd-subheading","Encontre sinais de risco, qualidade e manutenção. A análise é local e não modifica seus arquivos."));
@@ -291,7 +294,8 @@
     });
     exportJson.addEventListener("click",()=>{if(lastReport)download("kore-project-doctor-report.json",JSON.stringify(lastReport,null,2),"application/json");});
     exportMd.addEventListener("click",()=>{if(lastReport)download("kore-project-doctor-report.md",markdownReport(lastReport),"text/markdown;charset=utf-8");});
-    document.addEventListener("keydown",event=>{if(event.key==="Escape"&&!panel.hidden)panel.hidden=true;});
+    globalThis.__kpdEscapeHandler=event=>{if(event.key==="Escape"&&!panel.hidden)panel.hidden=true;};
+    document.addEventListener("keydown",globalThis.__kpdEscapeHandler);
   }
   if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",init,{once:true});else init();
 })();
