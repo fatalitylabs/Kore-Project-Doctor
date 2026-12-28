@@ -6,7 +6,7 @@
   "use strict";
   const SKIP_DIRS = new Set([".git",".hg",".svn",".venv","venv","env","node_modules","__pycache__",".pytest_cache",".mypy_cache",".ruff_cache","dist","build","target","vendor",".next",".nuxt","coverage"]);
   const SOURCE_EXT = new Set([".py",".js",".jsx",".mjs",".cjs",".ts",".tsx",".java",".kt",".kts",".go",".rs",".cs",".php",".rb",".swift",".c",".h",".cpp",".hpp",".html",".css",".scss",".sh",".ps1",".sql"]);
-  const MAX_FILE_BYTES = 1000000, MAX_FILES = 5000, MAX_TOTAL_BYTES = 100000000;
+  const MAX_FILE_BYTES = 1000000, MAX_FILES = 10000, MAX_TOTAL_BYTES = 100000000;
   const RULES = [
     ["SEC001","critical","Possível segredo hardcoded",/(?:api[_-]?key|secret|password|passwd|token|private[_-]?key)\s*[:=]\s*['"][^'"]{8,}['"]/i],
     ["SEC002","high","Uso de eval()",/\beval\s*\(/],
@@ -67,7 +67,7 @@
 
   function scanFiles(inputFiles) {
     const files = Array.from(inputFiles || []);
-    if (files.length > MAX_FILES) throw new Error("Limite de 5.000 arquivos por análise excedido.");
+    if (files.length > MAX_FILES) throw new Error("Limite de 10.000 arquivos por análise excedido.");
     const findings = [], languages = Object.create(null), rootNames = new Set();
     let sourceFiles = 0, skippedLarge = 0, skippedUnreadable = 0;
     for (const file of files) {
@@ -108,7 +108,7 @@
     findings.sort((a,b)=>(ORDER[a.severity]-ORDER[b.severity]) || a.file.localeCompare(b.file) || ((a.line||0)-(b.line||0)));
     const severity = {critical:0,high:0,medium:0,low:0};
     findings.forEach(item => severity[item.severity]++);
-    return {product:"Kore Project Doctor",version:"1.4.4",generatedAt:new Date().toISOString(),summary:{sourceFiles,findings:findings.length,severity,skippedLarge,skippedUnreadable},languages,findings};
+    return {product:"Kore Project Doctor",version:"1.4.5",generatedAt:new Date().toISOString(),summary:{sourceFiles,findings:findings.length,severity,skippedLarge,skippedUnreadable},languages,findings};
   }
 
   function markdownReport(report) {
@@ -148,7 +148,7 @@
     const logo=el("div","kpd-logo","✳"),brandCopy=el("div","kpd-brand-copy");
     brandCopy.append(el("div","kpd-brand-title","Kore Project Doctor"),el("div","kpd-brand-subtitle","Diagnóstico local e somente leitura"));
     brand.append(logo,brandCopy);
-    const headerRight=el("div","kpd-header-actions"),version=el("span","kpd-version","v1.4.4"),close=el("button","kpd-close","×");
+    const headerRight=el("div","kpd-header-actions"),version=el("span","kpd-version","v1.4.5"),close=el("button","kpd-close","×");
     close.type="button";close.setAttribute("aria-label","Fechar painel");headerRight.append(version,close);header.append(brand,headerRight);
     const intro=el("div","kpd-intro");
     intro.append(el("span","kpd-eyebrow","INSPEÇÃO ESTÁTICA"),el("h2","kpd-heading","Entenda a saúde do seu projeto."),el("p","kpd-subheading","Encontre sinais de risco, qualidade e manutenção. A análise é local e não modifica seus arquivos."));
@@ -172,7 +172,7 @@
       const copy=step.lastChild;copy.append(el("strong","",title),el("p","",description));
       guideSteps.append(step);
     }
-    const guideNote=el("p","kpd-guide-note","Privacidade e limites: análise local e somente leitura; sem rede, execução de código ou gravação no projeto. Limites atuais: 5.000 arquivos, 100 MB no total e 1 MB por arquivo. Os padrões são heurísticos: um achado não prova, sozinho, que exista uma falha.");
+    const guideNote=el("p","kpd-guide-note","Privacidade e limites: análise local e somente leitura; sem rede, execução de código ou gravação no projeto. Limites atuais: 10.000 arquivos, 100 MB no total e 1 MB por arquivo. Os padrões são heurísticos: um achado não prova, sozinho, que exista uma falha.");
     guideBody.append(guideLead,guideSteps,guideNote);guide.append(guideSummary,guideBody);
 
     const projectLabel=el("div","kpd-section-heading");
@@ -268,7 +268,7 @@
     scan.addEventListener("click",async()=>{
       scan.disabled=true;scan.textContent="Analisando…";setStatus("Lendo e verificando arquivos selecionados…","busy");
       try{
-        if(selected.length>MAX_FILES)throw new Error("Limite de 5.000 arquivos por análise excedido.");
+        if(selected.length>MAX_FILES)throw new Error("Limite de 10.000 arquivos por análise excedido.");
         const prepared=[];let bytes=0;
         for(const file of selected){
           const path=pathOf(file),dot=path.lastIndexOf("."),ext=dot>=0?path.slice(dot).toLowerCase():"";
