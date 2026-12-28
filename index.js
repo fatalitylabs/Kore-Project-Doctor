@@ -108,7 +108,7 @@
     findings.sort((a,b)=>(ORDER[a.severity]-ORDER[b.severity]) || a.file.localeCompare(b.file) || ((a.line||0)-(b.line||0)));
     const severity = {critical:0,high:0,medium:0,low:0};
     findings.forEach(item => severity[item.severity]++);
-    return {product:"Kore Project Doctor",version:"1.4.1",generatedAt:new Date().toISOString(),summary:{sourceFiles,findings:findings.length,severity,skippedLarge,skippedUnreadable},languages,findings};
+    return {product:"Kore Project Doctor",version:"1.4.2",generatedAt:new Date().toISOString(),summary:{sourceFiles,findings:findings.length,severity,skippedLarge,skippedUnreadable},languages,findings};
   }
 
   function markdownReport(report) {
@@ -143,12 +143,35 @@
     const panel=el("section","kpd-panel"); panel.hidden=true; panel.setAttribute("aria-label","Kore Project Doctor");
     const header=el("header","kpd-header"),brand=el("div","kpd-brand");
     const logo=el("div","kpd-logo","✳"),brandCopy=el("div","kpd-brand-copy");
-    brandCopy.append(el("strong","kpd-brand-title","Kore Project Doctor"),el("small","kpd-brand-subtitle","Diagnóstico local e somente leitura"));
+    brandCopy.append(el("div","kpd-brand-title","Kore Project Doctor"),el("div","kpd-brand-subtitle","Diagnóstico local e somente leitura"));
     brand.append(logo,brandCopy);
-    const headerRight=el("div","kpd-header-actions"),version=el("span","kpd-version","v1.4.1"),close=el("button","kpd-close","×");
+    const headerRight=el("div","kpd-header-actions"),version=el("span","kpd-version","v1.4.2"),close=el("button","kpd-close","×");
     close.type="button";close.setAttribute("aria-label","Fechar painel");headerRight.append(version,close);header.append(brand,headerRight);
     const intro=el("div","kpd-intro");
     intro.append(el("span","kpd-eyebrow","INSPEÇÃO ESTÁTICA"),el("h2","kpd-heading","Entenda a saúde do seu projeto."),el("p","kpd-subheading","Encontre sinais de risco, qualidade e manutenção. A análise é local e não modifica seus arquivos."));
+    const guide=el("details","kpd-guide");
+    const guideSummary=el("summary","kpd-guide-summary");
+    guideSummary.append(el("span","kpd-guide-icon","?"),el("span","kpd-guide-label","Como usar o Project Doctor"),el("span","kpd-guide-toggle","＋"));
+    const guideBody=el("div","kpd-guide-body");
+    const guideLead=el("p","kpd-guide-lead","Guia rápido: da seleção do projeto à correção assistida pelo agente de IA.");
+    const guideSteps=el("div","kpd-guide-steps");
+    const guideItems=[
+      ["01","Selecionar o projeto","Clique em “Escolher pasta do projeto” e selecione a pasta raiz do projeto. O Kore pedirá acesso aos arquivos escolhidos; a leitura acontece nesta sessão."],
+      ["02","Executar o diagnóstico","Clique em “Analisar projeto”. Aguarde o status mudar para “Análise concluída”. A ferramenta lê arquivos de código reconhecidos, sem executar o projeto ou alterar seus arquivos."],
+      ["03","Entender os indicadores","No bloco “02 / Resumo”, veja quantos arquivos foram lidos, quantos achados foram encontrados e a distribuição por gravidade. Crítico/alto merece prioridade; médio/baixo indica revisão e manutenção."],
+      ["04","Localizar um problema","Em “03 / Achados”, use os filtros Todos, Críticos, Altos, Médios e Baixos. Use a busca para localizar código, título ou caminho do arquivo. Abra o cartão para ler a localização e a explicação."],
+      ["05","Pedir a correção ao agente IA","Dentro de cada achado, leia “Como resolver” e as etapas sugeridas. Clique em “Copiar prompt para IA”, abra um agente de IA do Kore, cole o prompt e envie. O agente deve inspecionar o contexto, confirmar o problema, propor a menor correção e executar testes. Revise a alteração antes de aceitá-la."],
+      ["06","Exportar e compartilhar o relatório","Use “JSON” para dados estruturados ou “Markdown” para um relatório legível. Os botões ficam ao lado de “Analisar projeto” e só ficam ativos após uma análise concluída."]
+    ];
+    for(const [number,title,description] of guideItems){
+      const step=el("article","kpd-guide-step");
+      step.append(el("span","kpd-guide-number",number),el("div","kpd-guide-step-copy"));
+      const copy=step.lastChild;copy.append(el("strong","",title),el("p","",description));
+      guideSteps.append(step);
+    }
+    const guideNote=el("p","kpd-guide-note","Privacidade e limites: análise local e somente leitura; sem rede, execução de código ou gravação no projeto. Limites atuais: 5.000 arquivos, 100 MB no total e 1 MB por arquivo. Os padrões são heurísticos: um achado não prova, sozinho, que exista uma falha.");
+    guideBody.append(guideLead,guideSteps,guideNote);guide.append(guideSummary,guideBody);
+
     const projectLabel=el("div","kpd-section-heading");
     projectLabel.append(el("span","","01 / PROJETO"),el("small","","Selecione uma pasta para começar"));
     const picker=el("input","kpd-native-picker");picker.type="file";picker.multiple=true;picker.setAttribute("webkitdirectory","");picker.setAttribute("directory","");picker.setAttribute("aria-label","Selecionar pasta do projeto");
@@ -173,7 +196,7 @@
     const filters=el("div","kpd-filters");
     const results=el("div","kpd-results");
     const footer=el("footer","kpd-footer");footer.append(el("span","","◈  SOMENTE LEITURA"),el("span","","Sem execução · Sem rede · Sem alterações"));
-    panel.append(header,intro,projectLabel,picker,drop,controls,status,summaryHeading,summary,findingsHeading,findingsTools,results,footer);
+    panel.append(header,intro,guide,projectLabel,picker,drop,controls,status,summaryHeading,summary,findingsHeading,findingsTools,results,footer);
     root.append(launcher,panel);document.body.append(root);
     let selected=[],lastReport=null,activeFilter="all";
     const filterDefs=[["all","Todos"],["critical","Críticos"],["high","Altos"],["medium","Médios"],["low","Baixos"]];
