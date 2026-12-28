@@ -1,9 +1,4 @@
 {
   "id": "kore-project-doctor",
-  "name": "Kore Project Doctor",
-  "version": "1.0.0",
-  "author": "Fatal",
-  "category": "Programação",
-  "description": "Analisa projetos em busca de problemas de qualidade, segurança, dependências e estrutura. Gera relatórios técnicos priorizados sem modificar os arquivos analisados.",
-  "entrypoint": "src/kore_project_doctor/cli.py"
+  "version": "1.0.0"
 }
