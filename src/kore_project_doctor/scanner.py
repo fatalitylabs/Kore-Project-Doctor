@@ -39,7 +39,7 @@ def scan_project(root: str | Path) -> dict[str, Any]:
     files = []
     for path in base.rglob("*"):
         try:
-            if path.is_file() and not _ignored(path.relative_to(base)):
+            if not path.is_symlink() and path.is_file() and not _ignored(path.relative_to(base)):
                 files.append(path)
         except OSError:
             continue
