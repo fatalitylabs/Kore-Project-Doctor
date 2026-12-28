@@ -35,6 +35,17 @@ class ScannerTests(unittest.TestCase):
             self.assertTrue(md_path.is_file())
             self.assertIn("# Diagnóstico", render_markdown(result))
 
+    def test_detects_command_sql_and_broad_exception_patterns(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "app.py").write_text(
+                'os.system(command)\\n'
+                'cur.execute("SELECT * FROM users WHERE id=" + user_id)\\n'
+                'except Exception:\\n',
+                encoding="utf-8")
+            codes = {item["code"] for item in scan_project(root)["findings"]}
+            self.assertTrue({"SEC003", "SEC004", "BUG002"}.issubset(codes))
+
     def test_invalid_root(self):
         with self.assertRaises(ValueError):
             scan_project("/path/that/does/not/exist")
