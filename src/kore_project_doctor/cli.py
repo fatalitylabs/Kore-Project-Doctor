@@ -12,8 +12,8 @@ def main() -> int:
         prog="kore-project-doctor",
         description="Analisa um projeto sem executar nem modificar seus arquivos.")
     parser.add_argument("project", nargs="?", default=".", help="Diretório do projeto")
-    parser.add_argument("--output", "-o", default="./kore-doctor-reports",
-                        help="Diretório de saída dos relatórios")
+    parser.add_argument("--output", "-o", default=None,
+                        help="Diretório de saída (padrão: pasta irmã do projeto)")
     parser.add_argument("--json-only", action="store_true",
                         help="Exibe o diagnóstico JSON no terminal")
     args = parser.parse_args()
@@ -22,7 +22,8 @@ def main() -> int:
         if args.json_only:
             print(json.dumps(result, ensure_ascii=False, indent=2))
         else:
-            json_path, md_path = write_reports(result, args.output)
+            output_dir = args.output or str(Path(args.project).expanduser().resolve().parent / (Path(args.project).expanduser().resolve().name + "-kore-doctor-reports"))
+            json_path, md_path = write_reports(result, output_dir)
             print(f"Diagnóstico concluído: {result['summary']['findings_total']} achado(s).")
             print(f"Relatório Markdown: {md_path}")
             print(f"Relatório JSON: {json_path}")
