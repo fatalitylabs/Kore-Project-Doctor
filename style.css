@@ -1,4 +1,4 @@
-/* Kore Project Doctor 1.4.1 — Liquid Glass diagnostic dashboard */
+/* Kore Project Doctor 1.4.8 — Liquid Glass diagnostic dashboard */
 #kpd-root,#kpd-root *{box-sizing:border-box}
 #kpd-root{
   --ink:#f4f6fc;--muted:#9aa5ba;--dim:#69758d;--line:rgba(167,181,214,.13);
@@ -464,3 +464,17 @@
  #kpd-root button.kpd-dropzone{align-items:flex-start!important;flex-wrap:wrap!important;gap:11px!important}
  #kpd-root .kpd-drop-meta{margin-left:59px!important}
 }
+
+/* 1.4.8: isolate header lines and make the folder card robust inside Kore's host CSS. */
+#kpd-root .kpd-header .kpd-brand{display:flex!important;align-items:center!important;gap:12px!important;min-width:0!important}
+#kpd-root .kpd-header .kpd-brand .kpd-brand-copy{display:grid!important;grid-template-columns:minmax(0,1fr)!important;grid-auto-flow:row!important;align-items:start!important;justify-items:start!important;gap:7px!important;min-width:0!important;flex:1 1 auto!important}
+#kpd-root .kpd-header .kpd-brand .kpd-brand-title{display:block!important;grid-column:1!important;width:100%!important;margin:0!important;padding:0!important;line-height:1.25!important;white-space:normal!important}
+#kpd-root .kpd-header .kpd-brand .kpd-brand-subtitle{display:block!important;grid-column:1!important;width:100%!important;margin:0!important;padding:0!important;line-height:1.4!important;white-space:normal!important}
+#kpd-root label.kpd-dropzone{position:relative!important;display:flex!important;align-items:center!important;gap:16px!important;width:calc(100% - 42px)!important;min-height:116px!important;margin:0 21px!important;padding:18px!important;border:1px solid rgba(151,171,255,.48)!important;border-radius:18px!important;background:linear-gradient(135deg,rgba(91,112,190,.28),rgba(30,43,68,.88) 55%,rgba(19,27,43,.96))!important;box-shadow:0 12px 32px rgba(0,0,0,.22),inset 0 1px 0 rgba(255,255,255,.14)!important;color:#f4f6fc!important;text-align:left!important;cursor:pointer!important}
+#kpd-root label.kpd-dropzone:hover{border-color:rgba(177,192,255,.78)!important;transform:translateY(-1px)!important}
+#kpd-root label.kpd-dropzone:focus-visible{outline:2px solid #aab8ff!important;outline-offset:3px!important}
+#kpd-root label.kpd-dropzone .kpd-native-picker{position:absolute!important;inset:0 auto auto 0!important;width:1px!important;height:1px!important;opacity:0!important;pointer-events:none!important}
+#kpd-root label.kpd-dropzone .kpd-drop-copy{display:flex!important;flex:1 1 auto!important;flex-direction:column!important;align-items:flex-start!important;gap:7px!important;min-width:0!important}
+#kpd-root label.kpd-dropzone .kpd-drop-copy strong{display:block!important;color:#f4f6ff!important;font-size:12px!important;font-weight:850!important;line-height:1.4!important;white-space:normal!important}
+#kpd-root label.kpd-dropzone .kpd-drop-copy small{display:block!important;max-width:390px!important;color:#c0cbe0!important;font-size:10px!important;font-weight:500!important;line-height:1.6!important;white-space:normal!important}
+@media(max-width:520px){#kpd-root label.kpd-dropzone{width:calc(100% - 28px)!important;margin:0 14px!important;flex-wrap:wrap!important}#kpd-root label.kpd-dropzone .kpd-drop-meta{margin-left:64px!important}}
