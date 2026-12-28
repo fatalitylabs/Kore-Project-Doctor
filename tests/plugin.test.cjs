@@ -57,3 +57,67 @@ test("generates a Markdown report without absolute local paths", () => {
 test("rejects an excessive file count", () => {
   assert.throws(() => core.scanFiles(Array.from({length:5001},(_,i)=>file("demo/"+i+".js",""))), /5.000/);
 });
+
+
+test("JSON report is serializable and keeps a stable summary", () => {
+  const report = core.scanFiles([
+    file("demo/src/app.js", "eval(input)"),
+    file("demo/README.md", "# Demo"),
+    file("demo/.gitignore", "node_modules/")
+  ]);
+  const parsed = JSON.parse(JSON.stringify(report));
+  assert.equal(parsed.product, "Kore Project Doctor");
+  assert.equal(parsed.summary.findings, parsed.findings.length);
+  assert.equal(parsed.findings[0].code, "SEC002");
+});
+
+test("Markdown export includes summary and actionable finding location", () => {
+  const report = core.scanFiles([
+    file("demo/src/app.js", "eval(input)"),
+    file("demo/README.md", "# Demo"),
+    file("demo/.gitignore", "node_modules/")
+  ]);
+  const markdown = core.markdownReport(report);
+  assert.match(markdown, /## Resumo/);
+  assert.match(markdown, /SEC002/);
+  assert.match(markdown, /demo\\/src\\/app\\.js, linha 1/);
+  assert.match(markdown, /revisão humana/);
+});
+
+test("skips individual files above the one-megabyte limit", () => {
+  const report = core.scanFiles([
+    file("demo/huge.js", "eval(input)", 1000001),
+    file("demo/README.md", "# Demo"),
+    file("demo/.gitignore", "node_modules/")
+  ]);
+  assert.equal(report.summary.sourceFiles, 1);
+  assert.equal(report.summary.skippedLarge, 1);
+  assert.equal(report.findings.length, 0);
+});
+
+test("rejects total source reads above one hundred megabytes", () => {
+  const files = Array.from({length:101},(_,i)=>file("demo/"+i+".js","",1000000));
+  assert.throws(() => core.scanFiles(files), /100 MB/);
+});
+
+test("does not flag ordinary environment-variable configuration as a hardcoded secret", () => {
+  const report = core.scanFiles([
+    file("demo/config.js", "const apiKey = process.env.API_KEY;\\nconst password = config.password;"),
+    file("demo/README.md", "# Demo"),
+    file("demo/.gitignore", "node_modules/")
+  ]);
+  assert.ok(!report.findings.some(item => item.code === "SEC001"));
+});
+
+test("reports language counts and stable severity buckets", () => {
+  const report = core.scanFiles([
+    file("demo/a.py", "print('ok')"),
+    file("demo/b.ts", "export const ok = true;"),
+    file("demo/README.md", "# Demo"),
+    file("demo/.gitignore", "node_modules/")
+  ]);
+  assert.equal(report.summary.sourceFiles, 2);
+  assert.equal(report.languages.py, 1);
+  assert.equal(report.languages.ts, 1);
+  assert.deepEqual(report.summary.severity, {critical:0,high:0,medium:0,low:0});
+});
