@@ -41,9 +41,7 @@ PATTERNS = (
         "SEC004",
         "medium",
         "Possível SQL montado por concatenação",
-        r"""(?i)(?:execute|executemany)\s*\([^)]*(?:\+\s*[A-Za-z_] |\bf['"])""".replace(
-            "[A-Za-z_] ", "[A-Za-z_]"
-        ),
+        r"""(?i)(?:execute|executemany)\s*\([^)]*(?:\+\s*[A-Za-z_]|\bf['"])""",
     ),
     ("BUG001", "low", "Marcador TODO/FIXME/HACK", r"\b(?:TODO|FIXME|HACK|XXX)\b"),
     (
