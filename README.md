@@ -2,11 +2,21 @@
 
 Diagnóstico estático e somente leitura para projetos de software. Identifica sinais de problemas de qualidade, segurança e estrutura e gera relatórios para orientar uma revisão humana.
 
-## Versão 1.4.1
+## Versão 1.4.2
 
 Este repositório contém o manifesto `kore.json`, a interface visual para Kore em `index.js` + `style.css`, um núcleo de análise em Python, interface de linha de comando, relatórios Markdown/JSON e testes automatizados.
 
 **Integração do catálogo:** o plugin inclui os três arquivos consumidos pelo instalador da Loja de Plugins: `kore.json`, `index.js` e `style.css`. O manifesto declara somente a permissão `ui.inject`. A interface é um analisador local no navegador; não depende do CLI Python para funcionar. A compatibilidade final precisa ser testada no Kore Desktop instalado.
+
+## Tutorial de uso no Kore
+
+1. Abra **Preferências → Loja de plugins** e instale o repositório do Kore Project Doctor.
+2. Clique no botão flutuante **Project Doctor** para abrir o painel.
+3. Expanda **Como usar o Project Doctor** para consultar o guia dentro do próprio plugin.
+4. Em **01 / Projeto**, escolha a pasta raiz e clique em **Analisar projeto**.
+5. Consulte **02 / Resumo** para os indicadores e **03 / Achados** para os resultados. Use filtros por gravidade e a busca para encontrar arquivos ou códigos.
+6. Em cada achado, leia **Como resolver** e clique em **Copiar prompt para IA**. Cole o prompt em um agente IA do Kore para que ele inspecione o contexto e proponha uma correção. Revise o diff e os testes antes de aceitar.
+7. Exporte em **JSON** ou **Markdown** pelos botões ao lado de Analisar projeto.
 
 ## Segurança por padrão
 
@@ -99,7 +109,7 @@ node --test tests/plugin.test.cjs
 - Integração opcional com linters instalados localmente.
 - Auditoria de dependências com fontes de vulnerabilidades verificáveis.
 - Métricas de arquitetura e complexidade.
-- Dashboard com acabamento Liquid Glass, cards translúcidos, filtros, busca de achados, orientações de correção e prompts copiáveis para agentes de IA.
+- Interface Liquid Glass reforçada, títulos em blocos independentes, guia interativo integrado, filtros, busca, orientações de correção e prompts copiáveis para agentes de IA.
 - Sugestões de correção e patches com aprovação explícita.
 
 ## Licença
