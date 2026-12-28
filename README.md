@@ -73,6 +73,7 @@ Os achados são heurísticos e não provam, isoladamente, que exista uma vulnera
 ## Testes
 
 ```bash
+python -m pip install -e .
 python -m unittest discover -s tests -v
 ```
 
