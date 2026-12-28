@@ -2,7 +2,7 @@
 
 Diagnóstico estático e somente leitura para projetos de software. Identifica sinais de problemas de qualidade, segurança e estrutura e gera relatórios para orientar uma revisão humana.
 
-## Versão 1.1.0
+## Versão 1.2.0
 
 Este repositório contém o manifesto `kore.json`, a interface visual para Kore em `index.js` + `style.css`, um núcleo de análise em Python, interface de linha de comando, relatórios Markdown/JSON e testes automatizados.
 
@@ -85,7 +85,7 @@ python -m unittest discover -s tests -v
 node --test tests/plugin.test.cjs
 ```
 
-## Limitações da versão 1.0
+## Limitações da versão 1.2
 
 - A análise de segurança usa padrões locais, não uma base de CVEs.
 - Não resolve dependências transitivas nem verifica vulnerabilidades online.
@@ -99,7 +99,7 @@ node --test tests/plugin.test.cjs
 - Integração opcional com linters instalados localmente.
 - Auditoria de dependências com fontes de vulnerabilidades verificáveis.
 - Métricas de arquitetura e complexidade.
-- Adaptador nativo para o Kore após validação do contrato de plugins.
+- Interface nativa do Kore com análise local e exportação de relatórios.
 - Sugestões de correção e patches com aprovação explícita.
 
 ## Licença
