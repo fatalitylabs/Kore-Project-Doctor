@@ -1,6 +1,6 @@
 {
   "id": "kore-project-doctor",
-  "version": "1.4.6",
+  "version": "1.4.7",
   "permissions": [
     "ui.inject"
   ]
