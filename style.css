@@ -447,3 +447,20 @@
  #kpd-root .kpd-header .kpd-brand .kpd-brand-copy .kpd-brand-title{font-size:12px!important}
  #kpd-root .kpd-header .kpd-brand .kpd-brand-copy .kpd-brand-subtitle{font-size:8px!important}
 }
+
+
+/* 1.4.7 — high-visibility project folder selection card */
+#kpd-root button.kpd-dropzone{
+ display:flex!important;align-items:center!important;gap:16px!important;
+ width:calc(100% - 42px)!important;min-height:116px!important;margin:0 21px!important;
+ padding:18px!important;border:1px solid rgba(151,171,255,.42)!important;
+ border-radius:18px!important;
+ background:linear-gradient(135deg,rgba(91,112,190,.24),rgba(30,43,68,.88) 55%,rgba(19,27,43,.96))!important;
+ box-shadow:0 12px 32px rgba(0,0,0,.22),inset 0 1px 0 rgba(255,255,255,.12)!important;
+ color:#f4f6fc!important;text-align:left!important
+}
+#kpd-root button.kpd-dropzone:hover{border-color:rgba(177,192,255,.72)!important;transform:translateY(-1px)!important}
+@media(max-width:520px){
+ #kpd-root button.kpd-dropzone{align-items:flex-start!important;flex-wrap:wrap!important;gap:11px!important}
+ #kpd-root .kpd-drop-meta{margin-left:59px!important}
+}
