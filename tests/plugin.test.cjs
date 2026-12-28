@@ -189,3 +189,20 @@ test("does not include detected secret values in the remediation prompt", () => 
   assert.ok(finding);
   assert.doesNotMatch(finding.agentPrompt, new RegExp(secret));
 });
+
+
+test("preserves root documentation metadata when the browser omits file contents", () => {
+  const report = core.scanFiles([
+    { name: "README.md", webkitRelativePath: "demo/README.md", size: 20 },
+    { name: ".gitignore", webkitRelativePath: "demo/.gitignore", size: 10 },
+    file("demo/src/app.js", "const ok = true;")
+  ]);
+  assert.ok(!report.findings.some(item => item.code === "STR001" || item.code === "STR002"));
+});
+
+test("reports the same release version as the plugin manifest", () => {
+  const manifest = require("../kore.json");
+  const report = core.scanFiles([file("demo/app.js", "const ok = true;")]);
+  assert.equal(report.version, manifest.version);
+  assert.equal(manifest.version, "1.5.1");
+});
