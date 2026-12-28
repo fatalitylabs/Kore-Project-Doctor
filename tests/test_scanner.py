@@ -17,6 +17,8 @@ class ScannerTests(unittest.TestCase):
             codes = {item["code"] for item in result["findings"]}
             self.assertTrue({"SEC001", "SEC002", "BUG001"}.issubset(codes))
             self.assertEqual(result["summary"]["source_files"], 1)
+            self.assertNotIn("root", result)
+            self.assertNotIn(tmp, str(result))
 
     def test_ignores_dependency_folders(self):
         with tempfile.TemporaryDirectory() as tmp:
