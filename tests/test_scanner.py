@@ -1,4 +1,5 @@
 import tempfile
+import json
 import unittest
 from unittest.mock import patch
 from pathlib import Path
@@ -37,7 +38,11 @@ class ScannerTests(unittest.TestCase):
             json_path, md_path = write_reports(result, Path(tmp) / "out")
             self.assertTrue(json_path.is_file())
             self.assertTrue(md_path.is_file())
-            self.assertIn("# Diagnóstico", render_markdown(result))
+            exported = json.loads(json_path.read_text(encoding="utf-8"))
+            self.assertEqual(exported["summary"]["findings_total"], len(exported["findings"]))
+            markdown = md_path.read_text(encoding="utf-8")
+            self.assertIn("# Diagnóstico", markdown)
+            self.assertIn("## Resumo", markdown)
 
     def test_detects_command_sql_and_broad_exception_patterns(self):
         with tempfile.TemporaryDirectory() as tmp:
