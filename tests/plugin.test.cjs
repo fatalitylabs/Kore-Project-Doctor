@@ -80,7 +80,7 @@ test("Markdown export includes summary and actionable finding location", () => {
   const markdown = core.markdownReport(report);
   assert.match(markdown, /## Resumo/);
   assert.match(markdown, /SEC002/);
-  assert.match(markdown, /demo\\/src\\/app\\.js, linha 1/);
+  assert.ok(markdown.includes("demo/src/app.js, linha 1"));
   assert.match(markdown, /revisão humana/);
 });
 
