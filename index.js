@@ -108,7 +108,7 @@
     findings.sort((a,b)=>(ORDER[a.severity]-ORDER[b.severity]) || a.file.localeCompare(b.file) || ((a.line||0)-(b.line||0)));
     const severity = {critical:0,high:0,medium:0,low:0};
     findings.forEach(item => severity[item.severity]++);
-    return {product:"Kore Project Doctor",version:"1.4.2",generatedAt:new Date().toISOString(),summary:{sourceFiles,findings:findings.length,severity,skippedLarge,skippedUnreadable},languages,findings};
+    return {product:"Kore Project Doctor",version:"1.4.3",generatedAt:new Date().toISOString(),summary:{sourceFiles,findings:findings.length,severity,skippedLarge,skippedUnreadable},languages,findings};
   }
 
   function markdownReport(report) {
@@ -145,11 +145,11 @@
     const logo=el("div","kpd-logo","✳"),brandCopy=el("div","kpd-brand-copy");
     brandCopy.append(el("div","kpd-brand-title","Kore Project Doctor"),el("div","kpd-brand-subtitle","Diagnóstico local e somente leitura"));
     brand.append(logo,brandCopy);
-    const headerRight=el("div","kpd-header-actions"),version=el("span","kpd-version","v1.4.2"),close=el("button","kpd-close","×");
+    const headerRight=el("div","kpd-header-actions"),version=el("span","kpd-version","v1.4.3"),close=el("button","kpd-close","×");
     close.type="button";close.setAttribute("aria-label","Fechar painel");headerRight.append(version,close);header.append(brand,headerRight);
     const intro=el("div","kpd-intro");
     intro.append(el("span","kpd-eyebrow","INSPEÇÃO ESTÁTICA"),el("h2","kpd-heading","Entenda a saúde do seu projeto."),el("p","kpd-subheading","Encontre sinais de risco, qualidade e manutenção. A análise é local e não modifica seus arquivos."));
-    const guide=el("details","kpd-guide");
+    const guide=el("details","kpd-guide");guide.open=true;
     const guideSummary=el("summary","kpd-guide-summary");
     guideSummary.append(el("span","kpd-guide-icon","?"),el("span","kpd-guide-label","Como usar o Project Doctor"),el("span","kpd-guide-toggle","＋"));
     const guideBody=el("div","kpd-guide-body");
@@ -177,14 +177,15 @@
     const picker=el("input","kpd-native-picker");picker.type="file";picker.multiple=true;picker.setAttribute("webkitdirectory","");picker.setAttribute("directory","");picker.setAttribute("aria-label","Selecionar pasta do projeto");
     const drop=el("button","kpd-dropzone");drop.type="button";drop.setAttribute("aria-label","Escolher pasta do projeto");
     const dropIcon=el("span","kpd-drop-icon","↥"),dropCopy=el("span","kpd-drop-copy");
-    dropCopy.append(el("strong","","Escolher pasta do projeto"),el("small","","Selecione uma pasta · até 5.000 arquivos e 100 MB"));
+    dropCopy.append(el("strong","","Selecionar pasta do projeto"),el("small","","Clique aqui para escolher a pasta raiz. Seus arquivos não serão enviados."));
     const dropMeta=el("span","kpd-drop-meta","Nenhuma pasta selecionada");
     drop.append(dropIcon,dropCopy,dropMeta);
     const controls=el("div","kpd-controls");
     const scan=el("button","kpd-primary","Analisar projeto");scan.type="button";scan.disabled=true;
     const exportJson=el("button","kpd-secondary","JSON ↓");exportJson.type="button";exportJson.disabled=true;exportJson.setAttribute("aria-label","Exportar relatório JSON");
     const exportMd=el("button","kpd-secondary","Markdown ↓");exportMd.type="button";exportMd.disabled=true;exportMd.setAttribute("aria-label","Exportar relatório Markdown");
-    controls.append(scan,exportJson,exportMd);
+    const reset=el("button","kpd-reset","↺ Resetar análise");reset.type="button";reset.disabled=true;reset.setAttribute("aria-label","Limpar análise e selecionar outro projeto");
+    controls.append(scan,exportJson,exportMd,reset);
     const status=el("div","kpd-status");status.setAttribute("role","status");status.append(el("span","kpd-status-dot"),el("span","","Aguardando seleção de projeto."));
     const summaryHeading=el("div","kpd-section-heading kpd-summary-heading");
     summaryHeading.append(el("span","","02 / RESUMO"),el("small","","Indicadores da última análise"));
@@ -248,12 +249,12 @@
     close.addEventListener("click",()=>{panel.hidden=true;});
     drop.addEventListener("click",()=>picker.click());
     picker.addEventListener("change",()=>{
-      selected=Array.from(picker.files||[]);lastReport=null;scan.disabled=selected.length===0;exportJson.disabled=exportMd.disabled=true;
+      selected=Array.from(picker.files||[]);lastReport=null;scan.disabled=selected.length===0;exportJson.disabled=exportMd.disabled=true;reset.disabled=selected.length===0;
       summary.replaceChildren();results.replaceChildren();search.value="";activeFilter="all";
       for(const [key,node] of filterButtons){node.classList.toggle("is-active",key==="all");node.setAttribute("aria-pressed",key==="all"?"true":"false");}
       const folder=selected.length?pathOf(selected[0]).split("/")[0]:"";
       drop.classList.toggle("has-files",selected.length>0);
-      dropMeta.textContent=selected.length?selected.length+" arquivos · "+folder:"Nenhuma pasta selecionada";
+      dropMeta.textContent=selected.length?selected.length+" arquivos · "+folder:"Clique para procurar uma pasta";
       setStatus(selected.length?"Pasta pronta. A análise só começa quando você clicar.":"Aguardando seleção de projeto.");
       findingsCount.textContent="Aguardando análise";
     });
@@ -274,9 +275,19 @@
         }
         lastReport=scanFiles(prepared);renderSummary();renderFindings();
         setStatus("Análise concluída · "+lastReport.summary.findings+" achados para revisão.","success");
-        exportJson.disabled=exportMd.disabled=false;
+        exportJson.disabled=exportMd.disabled=false;reset.disabled=false;
       }catch(error){lastReport=null;setStatus("Não foi possível concluir: "+(error&&error.message?error.message:"erro inesperado"),"error");}
       finally{scan.disabled=selected.length===0;scan.textContent="Analisar novamente";}
+    });
+    reset.addEventListener("click",()=>{
+      selected=[];lastReport=null;activeFilter="all";picker.value="";search.value="";
+      scan.disabled=true;scan.textContent="Analisar projeto";
+      exportJson.disabled=true;exportMd.disabled=true;reset.disabled=true;
+      drop.classList.remove("has-files");dropMeta.textContent="Clique para procurar uma pasta";
+      summary.replaceChildren();results.replaceChildren();
+      for(const [key,node] of filterButtons){node.classList.toggle("is-active",key==="all");node.setAttribute("aria-pressed",key==="all"?"true":"false");}
+      findingsCount.textContent="Aguardando análise";
+      setStatus("Análise limpa. Selecione uma nova pasta para começar novamente.","success");
     });
     exportJson.addEventListener("click",()=>{if(lastReport)download("kore-project-doctor-report.json",JSON.stringify(lastReport,null,2),"application/json");});
     exportMd.addEventListener("click",()=>{if(lastReport)download("kore-project-doctor-report.md",markdownReport(lastReport),"text/markdown;charset=utf-8");});
