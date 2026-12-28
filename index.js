@@ -15,6 +15,52 @@
     ["BUG001","low","Marcador TODO/FIXME/HACK",/\b(?:TODO|FIXME|HACK|XXX)\b/],
     ["BUG002","medium","Tratamento de exceção excessivamente amplo",/\bexcept\s+(?:Exception|BaseException)\s*:/]
   ];
+  const REMEDIATIONS = {
+    SEC001:{title:"Remover segredo do código",advice:"Mova o valor para uma variável de ambiente ou cofre de segredos. Se a credencial já foi compartilhada ou enviada ao Git, revogue-a e gere outra; apagar do arquivo não invalida a credencial antiga.",steps:["Identifique qual credencial é e confirme se é real sem revelar seu valor.","Substitua a constante por leitura de variável de ambiente ou secret manager.","Atualize a configuração de execução e a documentação com um exemplo sem segredo.","Se houve commit ou exposição, oriente a rotação/revogação da credencial."]},
+    SEC002:{title:"Eliminar execução dinâmica insegura",advice:"Evite eval(). Use JSON.parse para JSON, um parser específico ou uma tabela explícita de operações permitidas. Valide entradas e tipos antes de processá-las.",steps:["Identifique a origem e o formato esperado da entrada.","Substitua eval por parser ou lógica explícita e restrita.","Valide esquema, tipos e valores permitidos.","Adicione testes para entradas válidas, inválidas e maliciosas."]},
+    SEC003:{title:"Executar comandos com argumentos seguros",advice:"Prefira APIs de subprocesso com lista de argumentos e shell desativado. Valide comandos e parâmetros por allowlist; não concatene entrada do usuário em comandos.",steps:["Mapeie o comando e os argumentos realmente necessários.","Use subprocess.run([...], shell=False) ou API equivalente da linguagem.","Valide caminhos e parâmetros com allowlist e tratamento de erros.","Adicione testes com espaços, caracteres especiais e entradas inesperadas."]},
+    SEC004:{title:"Usar consultas SQL parametrizadas",advice:"Separe o SQL dos valores usando placeholders suportados pelo driver. Não monte consultas concatenando entrada, mesmo após uma tentativa de sanitização.",steps:["Identifique o driver e o formato de placeholder esperado.","Converta a consulta para parâmetros vinculados pelo driver.","Mantenha nomes de tabelas/colunas dinâmicos em allowlists, se necessários.","Teste valores com aspas, caracteres especiais e entradas maliciosas."]},
+    BUG001:{title:"Resolver ou documentar o TODO",advice:"Verifique se o comentário ainda representa trabalho pendente. Implemente a tarefa, abra uma issue com contexto ou remova o marcador se já estiver resolvido.",steps:["Leia o contexto e descubra qual comportamento está pendente.","Implemente a mudança mínima ou registre uma issue com critérios claros.","Adicione ou ajuste testes para o comportamento esperado.","Remova o marcador somente quando a pendência estiver realmente resolvida."]},
+    BUG002:{title:"Restringir o tratamento de exceções",advice:"Capture apenas exceções esperadas. Preserve o traceback e o contexto, trate cada falha de forma apropriada e evite ocultar erros inesperados.",steps:["Identifique quais exceções podem ocorrer naquela operação.","Troque a captura genérica por tipos específicos.","Trate recuperação, mensagem e logging sem expor segredos.","Adicione testes para falhas esperadas e para exceções inesperadas."]},
+    QLT001:{title:"Dividir arquivo grande em módulos coesos",advice:"Separe responsabilidades em módulos menores, mantendo APIs públicas e comportamento. Evite uma refatoração ampla sem testes de caracterização.",steps:["Identifique responsabilidades e dependências internas do arquivo.","Proponha uma divisão incremental por responsabilidade.","Preserve interfaces públicas e ordem de inicialização.","Rode testes antes e depois e compare o comportamento."]},
+    STR001:{title:"Adicionar documentação inicial",advice:"Crie um README com propósito, requisitos, instalação, configuração, execução e exemplos reais do projeto.",steps:["Inspecione manifests e estrutura para confirmar linguagem e comandos.","Documente instalação e configuração sem inventar comandos.","Inclua exemplo mínimo de uso e como executar testes.","Não inclua tokens, credenciais ou caminhos pessoais."]},
+    STR002:{title:"Adicionar um .gitignore adequado",advice:"Ignore artefatos gerados, caches, ambientes virtuais, arquivos locais e segredos, mas preserve código-fonte, manifests e lockfiles necessários ao projeto.",steps:["Detecte linguagens, frameworks e ferramentas usados no repositório.","Adicione padrões de build, cache, ambiente local e arquivos de segredo.","Mantenha lockfiles e arquivos de configuração de exemplo versionados.","Confira git status para garantir que arquivos necessários não foram ocultados."]},
+    DEP001:{title:"Corrigir o manifesto package.json",advice:"Corrija a sintaxe JSON preservando scripts, dependências, versões e metadados existentes. Não atualize dependências como parte dessa correção, a menos que seja necessário e autorizado.",steps:["Leia o arquivo completo e localize o erro de sintaxe ou codificação.","Faça a menor correção possível preservando todos os campos e versões.","Valide com um parser JSON e com o gerenciador de pacotes do projeto.","Rode os testes e informe exatamente o que foi alterado."]}
+  };
+  function buildAgentPrompt(finding, remediation) {
+    const r=remediation || REMEDIATIONS[finding.code] || {title:"Investigar o achado",advice:"Inspecione o contexto antes de propor alterações.",steps:["Confirme se o achado é real.","Explique o risco e proponha a menor correção segura.","Adicione testes e valide a mudança."]};
+    return [
+      "Atue como engenheiro de software sênior neste projeto Kore.",
+      "Investigue e corrija o achado abaixo com uma alteração mínima, segura e compatível com a arquitetura existente.",
+      "",
+      "ACHADO: "+finding.code+" — "+finding.title,
+      "GRAVIDADE: "+finding.severity,
+      "ARQUIVO: "+finding.file,
+      "LINHA APROXIMADA: "+(finding.line || "não informada"),
+      "DESCRIÇÃO DO SCANNER: "+finding.message,
+      "ORIENTAÇÃO: "+r.advice,
+      "",
+      "PLANO SUGERIDO:",
+      ...r.steps.map((step,index)=>(index+1)+". "+step),
+      "",
+      "REGRAS OBRIGATÓRIAS:",
+      "- Abra o arquivo e leia o contexto ao redor antes de editar; o achado é heurístico e pode ser falso positivo.",
+      "- Não invente APIs, dependências, requisitos ou arquivos. Siga os padrões já usados no projeto.",
+      "- Não faça refatorações não relacionadas nem altere comportamento público sem justificativa.",
+      "- Não revele, copie para logs ou inclua em sua resposta valores de segredos ou credenciais.",
+      "- Se a correção exigir decisão de produto, migração, remoção de dados ou ação destrutiva, explique e peça autorização antes.",
+      "- Implemente a correção somente se o achado for confirmado; se for falso positivo, explique a evidência e não altere o código.",
+      "- Crie ou atualize testes que reproduzam o problema e cubram a correção.",
+      "- Execute os testes e verificações relevantes disponíveis no projeto. Não diga que passou se não executou.",
+      "- Ao terminar, informe causa, arquivos alterados, solução aplicada, testes executados e limitações.",
+      "",
+      "Comece pela inspeção do contexto. Depois apresente um plano curto e execute a correção segura."
+    ].join("\n");
+  }
+  function enrichFinding(finding) {
+    const remediation=REMEDIATIONS[finding.code] || {title:"Investigar o achado",advice:"Confirme o contexto antes de alterar o projeto.",steps:["Inspecione o trecho e confirme se o padrão representa um problema real.","Implemente a menor correção compatível com a arquitetura.","Adicione testes e valide a mudança."]};
+    return {...finding,remediation:{title:remediation.title,advice:remediation.advice,steps:remediation.steps},agentPrompt:buildAgentPrompt(finding,remediation)};
+  }
   const ORDER = {critical:0,high:1,medium:2,low:3};
   const pathOf = f => String(f.webkitRelativePath || f.name || "").replace(/\\/g,"/");
   const ignored = path => path.split("/").some(part => SKIP_DIRS.has(part));
@@ -58,6 +104,7 @@
       findings.push({code:"STR001",severity:"low",title:"README não encontrado",file:"README.md",line:null,message:"Adicione documentação inicial com propósito, instalação e uso."});
     if (!rootNames.has(".gitignore"))
       findings.push({code:"STR002",severity:"low",title:".gitignore não encontrado",file:".gitignore",line:null,message:"Considere ignorar ambientes virtuais, dependências e builds."});
+    for (let i=0;i<findings.length;i++) findings[i]=enrichFinding(findings[i]);
     findings.sort((a,b)=>(ORDER[a.severity]-ORDER[b.severity]) || a.file.localeCompare(b.file) || ((a.line||0)-(b.line||0)));
     const severity = {critical:0,high:0,medium:0,low:0};
     findings.forEach(item => severity[item.severity]++);
@@ -75,11 +122,15 @@
       "- Arquivos grandes ignorados: "+report.summary.skippedLarge,
       "- Arquivos não lidos: "+report.summary.skippedUnreadable,"","## Achados",""];
     if (!report.findings.length) out.push("Nenhum padrão coberto foi encontrado.");
-    for (const f of report.findings) out.push("### ["+f.severity.toUpperCase()+"] "+f.code+" — "+f.title,"","- Arquivo: "+f.file+(f.line?", linha "+f.line:""),"- "+f.message,"");
+    for (const f of report.findings) {
+      out.push("### ["+f.severity.toUpperCase()+"] "+f.code+" — "+f.title,"","- Arquivo: "+f.file+(f.line?", linha "+f.line:""),"- "+f.message,"","**Como resolver:** "+(f.remediation?f.remediation.advice:"Confirme o contexto antes de alterar o projeto."));
+      if(f.agentPrompt)out.push("","**Prompt para o agente de IA do Kore:**","","~~~text",f.agentPrompt,"~~~");
+      out.push("");
+    }
     out.push("> Esta ferramenta não substitui testes, linters, SAST especializado ou revisão profissional.");
     return out.join("\n");
   }
-  globalThis.KoreProjectDoctorCore = Object.freeze({scanFiles,markdownReport});
+  globalThis.KoreProjectDoctorCore = Object.freeze({scanFiles,markdownReport,buildAgentPrompt,enrichFinding});
   if (typeof document === "undefined" || document.getElementById("kpd-root")) return;
   const el=(tag,cls,text)=>{const n=document.createElement(tag);if(cls)n.className=cls;if(text!==undefined)n.textContent=text;return n;};
 
@@ -142,7 +193,22 @@
         const identity=el("div","kpd-finding-identity");identity.append(el("span","kpd-code",f.code),el("strong","",f.title));
         top.append(identity,el("span","kpd-severity",({critical:"Crítico",high:"Alto",medium:"Médio",low:"Baixo"})[f.severity]||f.severity));
         const location=el("div","kpd-location");location.append(el("code","kpd-path",f.file),el("span","kpd-line",f.line?"LINHA "+f.line:"PROJETO"));
-        item.append(top,location,el("p","kpd-finding-message",f.message));results.append(item);
+        const solution=el("div","kpd-remediation");
+        solution.append(el("strong","kpd-remediation-title","Como resolver"),el("p","kpd-remediation-advice",f.remediation?f.remediation.advice:"Inspecione o contexto e confirme o achado antes de alterar o código."));
+        const actions=el("div","kpd-remediation-actions"),copy=el("button","kpd-copy-prompt","Copiar prompt para IA");copy.type="button";
+        const steps=el("ol","kpd-remediation-steps");
+        for(const step of (f.remediation&&f.remediation.steps)||[])steps.append(el("li","",step));
+        copy.addEventListener("click",async()=>{
+          const prompt=f.agentPrompt||buildAgentPrompt(f);
+          try{
+            if(navigator.clipboard&&navigator.clipboard.writeText)await navigator.clipboard.writeText(prompt);
+            else {const area=el("textarea","kpd-copy-fallback");area.value=prompt;area.setAttribute("readonly","");root.append(area);area.select();const ok=document.execCommand("copy");area.remove();if(!ok)throw new Error("Clipboard indisponível");}
+            copy.textContent="Prompt copiado ✓";copy.classList.add("is-copied");
+            setTimeout(()=>{copy.textContent="Copiar prompt para IA";copy.classList.remove("is-copied");},2200);
+          }catch(error){copy.textContent="Não foi possível copiar";setTimeout(()=>copy.textContent="Copiar prompt para IA",2200);}
+        });
+        actions.append(copy);solution.append(steps,actions);
+        item.append(top,location,el("p","kpd-finding-message",f.message),solution);results.append(item);
       }
     }
     function renderSummary(){
