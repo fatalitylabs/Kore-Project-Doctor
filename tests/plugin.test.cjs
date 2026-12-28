@@ -121,3 +121,65 @@ test("reports language counts and stable severity buckets", () => {
   assert.equal(report.languages.ts, 1);
   assert.deepEqual(report.summary.severity, {critical:0,high:0,medium:0,low:0});
 });
+
+
+test("attaches actionable remediation and a safe Kore-agent prompt to findings", () => {
+  const report = core.scanFiles([
+    file("demo/src/app.js", "eval(userInput)"),
+    file("demo/README.md", "# Demo"),
+    file("demo/.gitignore", "node_modules/")
+  ]);
+  const finding = report.findings.find(item => item.code === "SEC002");
+  assert.ok(finding);
+  assert.match(finding.remediation.title, /execução dinâmica/i);
+  assert.ok(finding.remediation.steps.length >= 3);
+  assert.match(finding.agentPrompt, /demo\/src\/app.js/);
+  assert.match(finding.agentPrompt, /confirme se o achado for confirmado/i);
+  assert.match(finding.agentPrompt, /Não revele.*segredos/i);
+});
+
+test("creates remediation prompts for each known diagnostic rule", () => {
+  const cases = [
+    ["SEC001","password = 'example-secret-value'"],
+    ["SEC002","eval(input)"],
+    ["SEC003","os.system(command)"],
+    ["SEC004","db.execute('SELECT * FROM t WHERE id=' + user_id)"],
+    ["BUG001","// TODO: finish"],
+    ["BUG002","except Exception:"]
+  ];
+  for (const [code, source] of cases) {
+    const report = core.scanFiles([
+      file("demo/src/app.py", source),
+      file("demo/README.md", "# Demo"),
+      file("demo/.gitignore", "venv/")
+    ]);
+    const finding = report.findings.find(item => item.code === code);
+    assert.ok(finding, code);
+    assert.ok(finding.remediation.advice.length > 20, code);
+    assert.ok(finding.agentPrompt.includes("PLANO SUGERIDO"), code);
+  }
+});
+
+test("Markdown export includes the repair guidance and copy-ready agent prompt", () => {
+  const report = core.scanFiles([
+    file("demo/src/app.js", "eval(input)"),
+    file("demo/README.md", "# Demo"),
+    file("demo/.gitignore", "node_modules/")
+  ]);
+  const markdown = core.markdownReport(report);
+  assert.match(markdown, /Como resolver/);
+  assert.match(markdown, /Prompt para o agente de IA do Kore/);
+  assert.match(markdown, /Abra o arquivo e leia o contexto/);
+});
+
+test("does not include detected secret values in the remediation prompt", () => {
+  const secret = "super-secret-value-never-copy";
+  const report = core.scanFiles([
+    file("demo/src/config.js", "const apiKey = '" + secret + "';"),
+    file("demo/README.md", "# Demo"),
+    file("demo/.gitignore", "node_modules/")
+  ]);
+  const finding = report.findings.find(item => item.code === "SEC001");
+  assert.ok(finding);
+  assert.doesNotMatch(finding.agentPrompt, new RegExp(secret));
+});
