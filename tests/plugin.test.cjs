@@ -54,6 +54,12 @@ test("generates a Markdown report without absolute local paths", () => {
   assert.doesNotMatch(markdown, /\/home\/|C:\\\\Users\\\\/);
 });
 
+test("accepts exactly 10,000 files", () => {
+  const files = Array.from({length:10000},(_,i)=>file("demo/"+i+".js",""));
+  const report = core.scanFiles(files);
+  assert.equal(report.summary.sourceFiles, 10000);
+});
+
 test("rejects an excessive file count above the 10,000-file limit", () => {
   assert.throws(() => core.scanFiles(Array.from({length:10001},(_,i)=>file("demo/"+i+".js",""))), /10.000/);
 });
