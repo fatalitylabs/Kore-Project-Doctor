@@ -373,7 +373,7 @@
 }
 
 
-/* 1.4.3 — enforce plugin layout inside Kore's host styles */
+/* 1.4.4 — enforce plugin layout inside Kore's host styles */
 #kpd-root .kpd-header{display:flex!important;align-items:center!important;justify-content:space-between!important}
 #kpd-root .kpd-brand{display:flex!important;align-items:center!important;gap:12px!important;min-width:0!important;flex:1 1 auto!important}
 #kpd-root .kpd-brand-copy{display:flex!important;flex-direction:column!important;align-items:flex-start!important;justify-content:center!important;gap:5px!important;min-width:0!important;flex:1 1 auto!important}
