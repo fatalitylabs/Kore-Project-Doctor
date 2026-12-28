@@ -1,8 +1,10 @@
 import tempfile
 import unittest
+from unittest.mock import patch
 from pathlib import Path
 from kore_project_doctor.scanner import scan_project
 from kore_project_doctor.report import render_markdown, write_reports
+from kore_project_doctor.cli import main
 
 class ScannerTests(unittest.TestCase):
     def test_detects_basic_findings(self):
@@ -45,6 +47,30 @@ class ScannerTests(unittest.TestCase):
                 encoding="utf-8")
             codes = {item["code"] for item in scan_project(root)["findings"]}
             self.assertTrue({"SEC003", "SEC004", "BUG002"}.issubset(codes))
+
+    def test_symlink_files_are_not_scanned(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "project"
+            root.mkdir()
+            outside = Path(tmp) / "outside.py"
+            outside.write_text("eval(untrusted)", encoding="utf-8")
+            link = root / "linked.py"
+            try:
+                link.symlink_to(outside)
+            except (OSError, NotImplementedError):
+                self.skipTest("Symlinks are unavailable in this environment")
+            result = scan_project(root)
+            self.assertEqual(result["summary"]["source_files"], 0)
+            self.assertNotIn("SEC002", {item["code"] for item in result["findings"]})
+
+    def test_cli_default_reports_are_outside_project(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "sample"
+            root.mkdir()
+            with patch("sys.argv", ["kore-project-doctor", str(root)]):
+                self.assertEqual(main(), 0)
+            self.assertFalse((root / "sample-kore-doctor-reports").exists())
+            self.assertTrue((Path(tmp) / "sample-kore-doctor-reports" / "kore-project-doctor-report.md").is_file())
 
     def test_invalid_root(self):
         with self.assertRaises(ValueError):
