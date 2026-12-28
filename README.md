@@ -2,7 +2,7 @@
 
 Diagnóstico estático e somente leitura para projetos de software. Identifica sinais de problemas de qualidade, segurança e estrutura e gera relatórios para orientar uma revisão humana.
 
-## Versão 1.5.0
+## Versão 1.5.1
 
 Este repositório contém o manifesto `kore.json`, a interface visual para Kore em `index.js` + `style.css`, um núcleo de análise em Python, interface de linha de comando, relatórios Markdown/JSON e testes automatizados.
 
@@ -17,17 +17,6 @@ Este repositório contém o manifesto `kore.json`, a interface visual para Kore 
 5. Consulte **02 / Resumo** para os indicadores e **03 / Achados** para os resultados. Use filtros por gravidade e a busca para encontrar arquivos ou códigos.
 6. Em cada achado, leia **Como resolver** e clique em **Copiar prompt para IA**. Cole o prompt em um agente IA do Kore para que ele inspecione o contexto e proponha uma correção. Revise o diff e os testes antes de aceitar.
 7. Exporte em **JSON** ou **Markdown** pelos botões ao lado de Analisar projeto.
-
-## Tutorial rápido no Kore
-
-1. Abra o botão flutuante **Project Doctor**.
-2. Expanda o guia **Como usar o Project Doctor** no início do painel.
-3. Clique no card **Selecionar pasta do projeto** e escolha a pasta raiz.
-4. Clique em **Analisar projeto** para executar o diagnóstico local.
-5. Revise os indicadores, use os filtros e a busca para localizar achados.
-6. Em cada achado, consulte **Como resolver** e copie o prompt para um agente IA do Kore. Peça que ele confirme o contexto, faça a menor correção e execute testes; revise as alterações antes de aceitá-las.
-7. Exporte em JSON ou Markdown quando necessário.
-8. Clique em **Resetar análise** para limpar resultados, liberar a seleção atual e começar outra análise.
 
 ## Segurança por padrão
 
@@ -106,7 +95,7 @@ python -m unittest discover -s tests -v
 node --test tests/plugin.test.cjs
 ```
 
-## Limitações da versão 1.5.0
+## Limitações da versão 1.5.1
 
 - A análise de segurança usa padrões locais, não uma base de CVEs.
 - Não resolve dependências transitivas nem verifica vulnerabilidades online.
@@ -120,8 +109,8 @@ node --test tests/plugin.test.cjs
 - Integração opcional com linters instalados localmente.
 - Auditoria de dependências com fontes de vulnerabilidades verificáveis.
 - Métricas de arquitetura e complexidade.
-- Interface Liquid Glass reforçada, títulos em blocos independentes, guia interativo integrado, filtros, busca, orientações de correção e prompts copiáveis para agentes de IA.
-- Sugestões de correção e patches com aprovação explícita.
+- Analisadores específicos por linguagem e testes de regressão adicionais.
+- Integração opcional com linters locais e auditoria de dependências com fontes verificáveis.
 
 ## Licença
 
