@@ -44,7 +44,7 @@ def scan_project(root: str | Path) -> dict[str, Any]:
         except OSError:
             continue
     findings, languages = [], Counter()
-    source_count = total_bytes = unreadable = 0
+    source_count = total_bytes = total_read_bytes = unreadable = 0
     for path in files:
         rel, suffix = path.relative_to(base).as_posix(), path.suffix.lower()
         if suffix not in SOURCE_SUFFIXES:
