@@ -6,7 +6,7 @@
   "use strict";
   const SKIP_DIRS = new Set([".git",".hg",".svn",".venv","venv","env","node_modules","__pycache__",".pytest_cache",".mypy_cache",".ruff_cache","dist","build","target","vendor",".next",".nuxt","coverage"]);
   const SOURCE_EXT = new Set([".py",".js",".jsx",".mjs",".cjs",".ts",".tsx",".java",".kt",".kts",".go",".rs",".cs",".php",".rb",".swift",".c",".h",".cpp",".hpp",".html",".css",".scss",".sh",".ps1",".sql"]);
-  const VERSION = "1.5.1";
+  const VERSION = "1.5.2";
   const MAX_FILE_BYTES = 1000000, MAX_FILES = 10000, MAX_TOTAL_BYTES = 100000000;
   const RULES = [
     ["SEC001","critical","Possível segredo hardcoded",/(?:api[_-]?key|secret|password|passwd|token|private[_-]?key)\s*[:=]\s*['"][^'"]{8,}['"]/i],
@@ -65,17 +65,44 @@
   const ORDER = {critical:0,high:1,medium:2,low:3};
   const pathOf = f => String(f.webkitRelativePath || f.name || "").replace(/\\/g,"/");
   const ignored = path => path.split("/").some(part => SKIP_DIRS.has(part));
+  const PROJECT_MARKERS = new Map([
+    ["package.json",3],["pyproject.toml",3],["cargo.toml",3],["go.mod",3],
+    ["pom.xml",3],["build.gradle",3],["build.gradle.kts",3],["composer.json",3],
+    ["gemfile",3],["mix.exs",3],["pubspec.yaml",3],["deno.json",3],["deno.jsonc",3],
+    ["requirements.txt",2],["setup.py",2],["readme.md",1],["readme.txt",1],
+    ["readme",1],[".gitignore",1]
+  ]);
+  function detectProjectRoot(files) {
+    const scores = new Map();
+    let fallbackRoot = "";
+    for (const file of files) {
+      const path = pathOf(file);
+      if (!path) continue;
+      const parts = path.split("/");
+      if (!fallbackRoot && parts.length > 1) fallbackRoot = parts[0];
+      if (parts.length < 2) continue;
+      const marker = parts[parts.length - 1].toLowerCase();
+      const weight = PROJECT_MARKERS.get(marker) || 0;
+      if (!weight) continue;
+      const directory = parts.slice(0,-1).join("/");
+      scores.set(directory,(scores.get(directory)||0)+weight);
+    }
+    if (!scores.size) return fallbackRoot;
+    return Array.from(scores.entries())
+      .sort((a,b)=>b[1]-a[1] || a[0].split("/").length-b[0].split("/").length || a[0].localeCompare(b[0]))[0][0];
+  }
 
   function scanFiles(inputFiles) {
     const files = Array.from(inputFiles || []);
     if (files.length > MAX_FILES) throw new Error("Limite de 10.000 arquivos por análise excedido.");
     const findings = [], languages = Object.create(null), rootNames = new Set();
+    const projectRoot = detectProjectRoot(files);
     let sourceFiles = 0, skippedLarge = 0, skippedUnreadable = 0;
     for (const file of files) {
       const path = pathOf(file);
       if (!path || ignored(path)) continue;
       const segments = path.split("/");
-      if (segments.length <= 2) rootNames.add(segments[segments.length - 1].toLowerCase());
+      if (segments.slice(0,-1).join("/") === projectRoot) rootNames.add(segments[segments.length - 1].toLowerCase());
       const dot = path.lastIndexOf("."), ext = dot >= 0 ? path.slice(dot).toLowerCase() : "";
       if (!SOURCE_EXT.has(ext)) continue;
       sourceFiles++;
@@ -131,7 +158,7 @@
     out.push("> Esta ferramenta não substitui testes, linters, SAST especializado ou revisão profissional.");
     return out.join("\n");
   }
-  globalThis.KoreProjectDoctorCore = Object.freeze({scanFiles,markdownReport,buildAgentPrompt,enrichFinding});
+  globalThis.KoreProjectDoctorCore = Object.freeze({scanFiles,markdownReport,buildAgentPrompt,enrichFinding,detectProjectRoot});
   if (typeof document === "undefined") return;
   const el=(tag,cls,text)=>{const n=document.createElement(tag);if(cls)n.className=cls;if(text!==undefined)n.textContent=text;return n;};
 
@@ -147,7 +174,11 @@
     const panel=el("section","kpd-panel"); panel.hidden=true; panel.setAttribute("aria-label","Kore Project Doctor");
     const header=el("header","kpd-header"),brand=el("div","kpd-brand");
     const logo=el("div","kpd-logo","✳"),brandCopy=el("div","kpd-brand-copy");
-    brandCopy.append(el("div","kpd-brand-title","Kore Project Doctor"),el("div","kpd-brand-subtitle","DIAGNÓSTICO LOCAL  •  SOMENTE LEITURA"));
+    const brandTitle=el("div","kpd-brand-title","Kore Project Doctor");
+    const brandSubtitle=el("div","kpd-brand-subtitle","DIAGNÓSTICO LOCAL  •  SOMENTE LEITURA");
+    brandTitle.setAttribute("style","display:block!important;width:100%!important;margin:0!important;padding:0!important;font-size:15px!important;font-weight:800!important;line-height:1.3!important;white-space:normal!important");
+    brandSubtitle.setAttribute("style","display:block!important;width:100%!important;margin:5px 0 0!important;padding:0!important;font-size:10px!important;font-weight:750!important;line-height:1.45!important;letter-spacing:.06em!important;white-space:normal!important;color:#b7c4df!important");
+    brandCopy.append(brandTitle,brandSubtitle);
     brand.append(logo,brandCopy);
     const headerRight=el("div","kpd-header-actions"),version=el("span","kpd-version","v"+VERSION),close=el("button","kpd-close","×");
     close.type="button";close.setAttribute("aria-label","Fechar painel");headerRight.append(version,close);header.append(brand,headerRight);
@@ -209,7 +240,10 @@
     const filters=el("div","kpd-filters");
     const results=el("div","kpd-results");
     const footer=el("footer","kpd-footer");footer.append(el("span","","◈  SOMENTE LEITURA"),el("span","","Sem execução · Sem rede · Sem alterações"));
-    panel.append(header,intro,guide,projectLabel,drop,controls,status,summaryHeading,summary,findingsHeading,findingsTools,results,footer);
+    const content=el("div","kpd-content");
+    content.setAttribute("aria-label","Conteúdo do diagnóstico");
+    content.append(intro,guide,projectLabel,drop,controls,status,summaryHeading,summary,findingsHeading,findingsTools,results,footer);
+    panel.append(header,content);
     root.append(launcher,panel);document.body.append(root);
     let selected=[],lastReport=null,activeFilter="all";
     const filterDefs=[["all","Todos"],["critical","Críticos"],["high","Altos"],["medium","Médios"],["low","Baixos"]];
