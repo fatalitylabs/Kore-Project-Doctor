@@ -134,7 +134,7 @@ test("attaches actionable remediation and a safe Kore-agent prompt to findings",
   assert.match(finding.remediation.title, /execução dinâmica/i);
   assert.ok(finding.remediation.steps.length >= 3);
   assert.match(finding.agentPrompt, /demo\/src\/app.js/);
-  assert.match(finding.agentPrompt, /confirme se o achado for confirmado/i);
+  assert.match(finding.agentPrompt, /somente se o achado for confirmado/i);
   assert.match(finding.agentPrompt, /Não revele.*segredos/i);
 });
 
