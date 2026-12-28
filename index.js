@@ -91,23 +91,25 @@
     const header=el("header","kpd-header"), wrap=el("div"), close=el("button","kpd-close","×");
     wrap.append(el("strong","","Kore Project Doctor"),el("small","","Diagnóstico local e somente leitura"));
     close.type="button"; close.setAttribute("aria-label","Fechar"); header.append(wrap,close);
-    const intro=el("p","kpd-intro","Selecione uma pasta do projeto. Os arquivos serão lidos somente nesta sessão; nada será enviado para a internet.");
+    const intro=el("p","kpd-intro","Análise estática local para identificar riscos, problemas de qualidade e sinais de manutenção. Seus arquivos permanecem no computador.");
+    const controlsLabel=el("div","kpd-section-label","PROJETO");
     const controls=el("div","kpd-controls"), picker=el("input","kpd-picker");
     picker.type="file"; picker.multiple=true; picker.setAttribute("webkitdirectory",""); picker.setAttribute("directory",""); picker.setAttribute("aria-label","Selecionar pasta do projeto");
     const scan=el("button","kpd-primary","Analisar projeto"); scan.type="button"; scan.disabled=true;
     const exportJson=el("button","kpd-secondary","Exportar JSON"); exportJson.type="button"; exportJson.disabled=true;
     const exportMd=el("button","kpd-secondary","Exportar Markdown"); exportMd.type="button"; exportMd.disabled=true;
     controls.append(picker,scan,exportJson,exportMd);
-    const status=el("p","kpd-status","Nenhuma pasta selecionada."), summary=el("div","kpd-summary"), results=el("div","kpd-results");
-    const footer=el("footer","kpd-footer","Não executa código, não instala dependências e não altera o projeto.");
-    panel.append(header,intro,controls,status,summary,results,footer); root.append(launcher,panel); document.body.append(root);
+    const status=el("p","kpd-status","Nenhuma pasta selecionada."), summaryLabel=el("div","kpd-section-label","RESUMO"), summary=el("div","kpd-summary"), resultsLabel=el("div","kpd-section-label","ACHADOS"), results=el("div","kpd-results");
+    const footer=el("footer","kpd-footer","Somente leitura · Sem execução de código · Sem envio de dados · Sem alterações no projeto.");
+    panel.append(header,intro,controlsLabel,controls,status,summaryLabel,summary,resultsLabel,results,footer); root.append(launcher,panel); document.body.append(root);
     let selected=[], lastReport=null;
     launcher.addEventListener("click",()=>{panel.hidden=!panel.hidden;});
     close.addEventListener("click",()=>{panel.hidden=true;});
     picker.addEventListener("change",()=>{
       selected=Array.from(picker.files||[]); lastReport=null; scan.disabled=selected.length===0;
-      exportJson.disabled=exportMd.disabled=true; summary.replaceChildren(); results.replaceChildren();
-      status.textContent=selected.length?selected.length+" arquivos selecionados. A análise só começa quando você clicar.":"Nenhuma pasta selecionada.";
+      exportJson.disabled=exportMd.disabled=true; summary.replaceChildren(); results.replaceChildren(); resultsLabel.textContent="ACHADOS";
+      const folder=selected.length?pathOf(selected[0]).split("/")[0]:"";
+      status.textContent=selected.length?folder+" · "+selected.length+" arquivos selecionados. A análise só começa quando você clicar.":"Nenhuma pasta selecionada.";
     });
     function download(name,content,type) {
       const blob=new Blob([content],{type}),url=URL.createObjectURL(blob),a=el("a");
@@ -128,7 +130,8 @@
         for (const [label,value] of [["Arquivos de código",lastReport.summary.sourceFiles],["Achados",lastReport.summary.findings],["Críticos / altos",lastReport.summary.severity.critical+lastReport.summary.severity.high],["Médios / baixos",lastReport.summary.severity.medium+lastReport.summary.severity.low]]) {
           const card=el("div","kpd-stat");card.append(el("strong","",String(value)),el("span","",label));summary.append(card);
         }
-        if (!lastReport.findings.length) results.append(el("p","kpd-empty","Nenhum padrão coberto foi encontrado."));
+        resultsLabel.textContent="ACHADOS · "+lastReport.summary.findings;
+        if (!lastReport.findings.length) results.append(el("p","kpd-empty","Nenhum padrão coberto foi encontrado. Nenhum dos padrões monitorados foi identificado."));
         for (const f of lastReport.findings) {
           const item=el("article","kpd-finding kpd-"+f.severity),top=el("div","kpd-finding-top");
           top.append(el("strong","",f.code+" · "+f.title),el("span","kpd-severity",f.severity));
