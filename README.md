@@ -35,7 +35,7 @@ PYTHONPATH=src python -m kore_project_doctor.cli /caminho/do/projeto
 
 ## Uso
 
-Gera relatórios Markdown e JSON em `./kore-doctor-reports`:
+Gera relatórios Markdown e JSON em uma pasta irmã do projeto analisado (para não modificar a pasta-alvo):
 
 ```bash
 kore-project-doctor /caminho/do/projeto
