@@ -2,7 +2,7 @@
 
 Diagnóstico estático e somente leitura para projetos de software. Identifica sinais de problemas de qualidade, segurança e estrutura e gera relatórios para orientar uma revisão humana.
 
-## Versão 1.4.0
+## Versão 1.4.1
 
 Este repositório contém o manifesto `kore.json`, a interface visual para Kore em `index.js` + `style.css`, um núcleo de análise em Python, interface de linha de comando, relatórios Markdown/JSON e testes automatizados.
 
@@ -99,7 +99,7 @@ node --test tests/plugin.test.cjs
 - Integração opcional com linters instalados localmente.
 - Auditoria de dependências com fontes de vulnerabilidades verificáveis.
 - Métricas de arquitetura e complexidade.
-- Dashboard refinado do Kore com filtros, busca de achados, orientações de correção e prompts copiáveis para agentes de IA.
+- Dashboard com acabamento Liquid Glass, cards translúcidos, filtros, busca de achados, orientações de correção e prompts copiáveis para agentes de IA.
 - Sugestões de correção e patches com aprovação explícita.
 
 ## Licença
