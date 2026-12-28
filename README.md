@@ -16,6 +16,7 @@ Este repositório contém o manifesto `kore.json`, um núcleo de análise em Pyt
 - Ignora diretórios comuns de dependências, builds e controle de versão.
 - Limita a leitura de cada arquivo de código a 1 MB.
 - Grava relatórios em um diretório de saída separado.
+- Omite caminhos absolutos locais dos relatórios para reduzir exposição de nomes de usuário e diretórios.
 
 ## Requisitos
 
