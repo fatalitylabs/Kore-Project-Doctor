@@ -6,6 +6,7 @@
   "use strict";
   const SKIP_DIRS = new Set([".git",".hg",".svn",".venv","venv","env","node_modules","__pycache__",".pytest_cache",".mypy_cache",".ruff_cache","dist","build","target","vendor",".next",".nuxt","coverage"]);
   const SOURCE_EXT = new Set([".py",".js",".jsx",".mjs",".cjs",".ts",".tsx",".java",".kt",".kts",".go",".rs",".cs",".php",".rb",".swift",".c",".h",".cpp",".hpp",".html",".css",".scss",".sh",".ps1",".sql"]);
+  const VERSION = "1.5.1";
   const MAX_FILE_BYTES = 1000000, MAX_FILES = 10000, MAX_TOTAL_BYTES = 100000000;
   const RULES = [
     ["SEC001","critical","Possível segredo hardcoded",/(?:api[_-]?key|secret|password|passwd|token|private[_-]?key)\s*[:=]\s*['"][^'"]{8,}['"]/i],
@@ -108,7 +109,7 @@
     findings.sort((a,b)=>(ORDER[a.severity]-ORDER[b.severity]) || a.file.localeCompare(b.file) || ((a.line||0)-(b.line||0)));
     const severity = {critical:0,high:0,medium:0,low:0};
     findings.forEach(item => severity[item.severity]++);
-    return {product:"Kore Project Doctor",version:"1.4.8",generatedAt:new Date().toISOString(),summary:{sourceFiles,findings:findings.length,severity,skippedLarge,skippedUnreadable},languages,findings};
+    return {product:"Kore Project Doctor",version:VERSION,generatedAt:new Date().toISOString(),summary:{sourceFiles,findings:findings.length,severity,skippedLarge,skippedUnreadable},languages,findings};
   }
 
   function markdownReport(report) {
@@ -148,7 +149,7 @@
     const logo=el("div","kpd-logo","✳"),brandCopy=el("div","kpd-brand-copy");
     brandCopy.append(el("div","kpd-brand-title","Kore Project Doctor"),el("div","kpd-brand-subtitle","DIAGNÓSTICO LOCAL  •  SOMENTE LEITURA"));
     brand.append(logo,brandCopy);
-    const headerRight=el("div","kpd-header-actions"),version=el("span","kpd-version","v1.5.0"),close=el("button","kpd-close","×");
+    const headerRight=el("div","kpd-header-actions"),version=el("span","kpd-version","v"+VERSION),close=el("button","kpd-close","×");
     close.type="button";close.setAttribute("aria-label","Fechar painel");headerRight.append(version,close);header.append(brand,headerRight);
     const intro=el("div","kpd-intro");
     intro.append(el("span","kpd-eyebrow","INSPEÇÃO ESTÁTICA"),el("h2","kpd-heading","Entenda a saúde do seu projeto."),el("p","kpd-subheading","Encontre sinais de risco, qualidade e manutenção. A análise é local e não modifica seus arquivos."));
@@ -280,9 +281,15 @@
         const prepared=[];let bytes=0;
         for(const file of selected){
           const path=pathOf(file),dot=path.lastIndexOf("."),ext=dot>=0?path.slice(dot).toLowerCase():"";
-          if(!path||ignored(path)||!SOURCE_EXT.has(ext)||file.size>MAX_FILE_BYTES)continue;
-          bytes+=file.size||0;if(bytes>MAX_TOTAL_BYTES)throw new Error("Limite de 100 MB de leitura por análise excedido.");
-          prepared.push({name:file.name,webkitRelativePath:file.webkitRelativePath,size:file.size,__kpdText:await file.text()});
+          if(!path||ignored(path))continue;
+          let content;
+          if(SOURCE_EXT.has(ext)&&file.size<=MAX_FILE_BYTES){
+            bytes+=file.size||0;
+            if(bytes>MAX_TOTAL_BYTES)throw new Error("Limite de 100 MB de leitura por análise excedido.");
+            try{content=await file.text();}catch(_error){content=null;}
+          }
+          // Preserve metadata for non-source files so root README/.gitignore checks work.
+          prepared.push({name:file.name,webkitRelativePath:file.webkitRelativePath,size:file.size,__kpdText:content});
         }
         lastReport=scanFiles(prepared);renderSummary();renderFindings();
         setStatus("Análise concluída · "+lastReport.summary.findings+" achados para revisão.","success");
