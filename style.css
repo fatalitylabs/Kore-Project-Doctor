@@ -1,4 +1,4 @@
-/* Kore Project Doctor 1.3 — editorial diagnostic dashboard */
+/* Kore Project Doctor 1.4.1 — Liquid Glass diagnostic dashboard */
 #kpd-root,#kpd-root *{box-sizing:border-box}
 #kpd-root{
   --ink:#f4f6fc;--muted:#9aa5ba;--dim:#69758d;--line:rgba(167,181,214,.13);
@@ -114,3 +114,160 @@
 .kpd-copy-prompt:hover{border-color:rgba(164,179,255,.6);background:rgba(109,130,245,.22)}
 .kpd-copy-prompt.is-copied{border-color:rgba(105,209,165,.3);background:rgba(66,157,119,.13);color:#9be0c1}
 .kpd-copy-fallback{position:fixed!important;left:-10000px!important;top:0!important;width:1px!important;height:1px!important;opacity:0!important}
+
+
+/* 1.4.1 — Liquid glass visual refinement */
+#kpd-root{
+  --glass-edge:rgba(218,229,255,.19);
+  --glass-shine:rgba(255,255,255,.075);
+  --glass-shadow:0 18px 55px rgba(0,0,0,.38),inset 0 1px 0 rgba(255,255,255,.09);
+}
+.kpd-launcher{
+  position:relative;isolation:isolate;overflow:hidden;
+  border:1px solid rgba(220,229,255,.34);
+  background:linear-gradient(135deg,rgba(153,169,255,.82),rgba(93,112,228,.68));
+  -webkit-backdrop-filter:blur(24px) saturate(165%);
+  backdrop-filter:blur(24px) saturate(165%);
+  box-shadow:0 10px 34px rgba(55,70,166,.34),inset 0 1px 0 rgba(255,255,255,.36),inset 0 -1px 0 rgba(25,36,100,.18);
+}
+.kpd-launcher::before{
+  position:absolute;inset:0;z-index:-1;pointer-events:none;
+  background:linear-gradient(115deg,rgba(255,255,255,.28),transparent 44%,rgba(255,255,255,.08));
+  content:"";
+}
+.kpd-launcher-mark{
+  display:grid;place-items:center;width:21px;height:21px;border:1px solid rgba(255,255,255,.28);
+  border-radius:7px;background:rgba(255,255,255,.14);box-shadow:inset 0 1px 0 rgba(255,255,255,.25)
+}
+.kpd-panel{
+  border-color:var(--glass-edge);
+  background:linear-gradient(145deg,rgba(24,30,46,.91),rgba(12,17,28,.88) 58%,rgba(25,31,48,.91));
+  -webkit-backdrop-filter:blur(34px) saturate(155%);
+  backdrop-filter:blur(34px) saturate(155%);
+  box-shadow:0 30px 100px rgba(0,0,0,.62),inset 0 1px 0 rgba(255,255,255,.1),inset 1px 0 0 rgba(255,255,255,.035);
+}
+.kpd-header{
+  background:linear-gradient(110deg,rgba(28,35,54,.88),rgba(17,23,37,.84));
+  -webkit-backdrop-filter:blur(28px) saturate(170%);
+  backdrop-filter:blur(28px) saturate(170%);
+}
+.kpd-brand{gap:12px}
+.kpd-logo{
+  width:42px;height:42px;border-color:rgba(198,211,255,.3);border-radius:14px;
+  background:linear-gradient(145deg,rgba(171,187,255,.24),rgba(99,118,221,.09));
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.22),0 7px 20px rgba(73,91,174,.13);
+  -webkit-backdrop-filter:blur(18px);backdrop-filter:blur(18px)
+}
+.kpd-brand-copy{
+  display:flex;flex-direction:column;gap:5px;min-width:0;
+  padding:8px 12px;border:1px solid rgba(207,219,255,.14);border-radius:12px;
+  background:linear-gradient(120deg,rgba(255,255,255,.075),rgba(148,166,255,.035));
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.09),0 6px 18px rgba(0,0,0,.12);
+  -webkit-backdrop-filter:blur(20px) saturate(145%);backdrop-filter:blur(20px) saturate(145%)
+}
+.kpd-brand-copy strong{display:block;line-height:1.25;white-space:normal}
+.kpd-brand-copy small{display:block;margin:0;color:#aab6d2;font-size:8px;letter-spacing:.105em;line-height:1.3}
+.kpd-version{
+  border-color:rgba(209,220,255,.18);border-radius:9px;
+  background:rgba(255,255,255,.065);box-shadow:inset 0 1px 0 rgba(255,255,255,.08);
+  -webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px)
+}
+.kpd-close{
+  border-color:rgba(211,222,255,.16);background:rgba(255,255,255,.07);
+  -webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px)
+}
+.kpd-intro{position:relative}
+.kpd-intro::before{
+  position:absolute;top:10px;left:21px;width:84px;height:1px;
+  background:linear-gradient(90deg,rgba(176,191,255,.65),transparent);content:""
+}
+.kpd-dropzone{
+  border:1px solid rgba(190,207,255,.19);
+  background:linear-gradient(120deg,rgba(137,157,255,.105),rgba(255,255,255,.035) 55%,rgba(120,144,231,.075));
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.09),0 8px 24px rgba(0,0,0,.12);
+  -webkit-backdrop-filter:blur(22px) saturate(145%);backdrop-filter:blur(22px) saturate(145%)
+}
+.kpd-dropzone:hover,.kpd-dropzone.has-files{
+  border-color:rgba(175,191,255,.42);
+  background:linear-gradient(120deg,rgba(137,157,255,.17),rgba(255,255,255,.055) 55%,rgba(120,144,231,.12))
+}
+.kpd-drop-icon{
+  border-color:rgba(208,219,255,.2);
+  background:linear-gradient(145deg,rgba(179,194,255,.17),rgba(104,124,229,.08));
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.16)
+}
+.kpd-primary{
+  border-color:rgba(211,220,255,.45);
+  background:linear-gradient(130deg,rgba(145,161,255,.94),rgba(91,111,229,.86));
+  box-shadow:0 7px 22px rgba(72,91,201,.25),inset 0 1px 0 rgba(255,255,255,.32)
+}
+.kpd-secondary{
+  border-color:rgba(205,217,255,.17);
+  background:linear-gradient(145deg,rgba(255,255,255,.085),rgba(255,255,255,.035));
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.08);
+  -webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px)
+}
+.kpd-status{
+  border-color:rgba(204,218,255,.13);
+  background:linear-gradient(110deg,rgba(255,255,255,.065),rgba(132,153,255,.035));
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.06);
+  -webkit-backdrop-filter:blur(18px);backdrop-filter:blur(18px)
+}
+.kpd-stat{
+  position:relative;overflow:hidden;
+  border-color:rgba(203,216,255,.17);border-radius:15px;
+  background:linear-gradient(145deg,rgba(151,169,255,.13),rgba(255,255,255,.055) 48%,rgba(101,123,205,.075));
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.13),inset 0 -1px 0 rgba(0,0,0,.13),0 8px 22px rgba(0,0,0,.12);
+  -webkit-backdrop-filter:blur(22px) saturate(145%);backdrop-filter:blur(22px) saturate(145%)
+}
+.kpd-stat::before,.kpd-finding::after{
+  position:absolute;inset:0 0 auto;height:1px;pointer-events:none;
+  background:linear-gradient(90deg,transparent,rgba(255,255,255,.32),transparent);content:""
+}
+.kpd-finding{
+  border-color:rgba(201,215,255,.15);border-radius:15px;
+  background:linear-gradient(125deg,rgba(135,155,226,.105),rgba(255,255,255,.045) 52%,rgba(31,42,67,.34));
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.085),0 9px 24px rgba(0,0,0,.11);
+  -webkit-backdrop-filter:blur(20px) saturate(140%);backdrop-filter:blur(20px) saturate(140%)
+}
+.kpd-finding::before{width:3px;filter:drop-shadow(0 0 5px currentColor)}
+.kpd-remediation{
+  border-color:rgba(194,210,255,.13);border-radius:12px;
+  background:linear-gradient(125deg,rgba(145,164,255,.09),rgba(255,255,255,.035));
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.07);
+  -webkit-backdrop-filter:blur(18px);backdrop-filter:blur(18px)
+}
+.kpd-copy-prompt{
+  border-color:rgba(198,211,255,.25);
+  background:linear-gradient(130deg,rgba(140,158,255,.22),rgba(102,122,226,.12));
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.12)
+}
+.kpd-filter{
+  border-color:rgba(202,215,255,.14);
+  background:rgba(255,255,255,.045);
+  -webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px)
+}
+.kpd-filter.is-active{
+  border-color:rgba(180,195,255,.35);
+  background:linear-gradient(120deg,rgba(142,160,255,.23),rgba(111,132,231,.12));
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.12)
+}
+.kpd-search{
+  border-color:rgba(202,215,255,.15);
+  background:rgba(255,255,255,.045);
+  -webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px)
+}
+.kpd-empty{
+  border-color:rgba(202,215,255,.15);
+  background:linear-gradient(135deg,rgba(145,164,255,.09),rgba(255,255,255,.035));
+  -webkit-backdrop-filter:blur(18px);backdrop-filter:blur(18px)
+}
+.kpd-footer{border-top-color:rgba(203,216,255,.12)}
+@media(max-width:620px){
+  .kpd-brand-copy{padding:7px 9px}
+  .kpd-brand-copy strong{font-size:12px}
+  .kpd-brand-copy small{font-size:7px;letter-spacing:.07em}
+}
+@media(prefers-reduced-transparency:reduce){
+  .kpd-panel,.kpd-header,.kpd-brand-copy,.kpd-stat,.kpd-finding,.kpd-remediation,.kpd-dropzone,.kpd-status,.kpd-secondary,.kpd-filter,.kpd-search{backdrop-filter:none;-webkit-backdrop-filter:none}
+}
