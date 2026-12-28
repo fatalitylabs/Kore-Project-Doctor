@@ -13,6 +13,10 @@ class ManifestTests(unittest.TestCase):
         version = re.search(r'^version = "([^"]+)"$', pyproject, re.MULTILINE)
         self.assertIsNotNone(version)
         self.assertEqual(manifest["version"], version.group(1))
+        index_js = (ROOT / "index.js").read_text(encoding="utf-8")
+        self.assertIn('const VERSION = "' + manifest["version"] + '";', index_js)
+        from kore_project_doctor.scanner import VERSION as scanner_version
+        self.assertEqual(scanner_version, manifest["version"])
 
 if __name__ == "__main__":
     unittest.main()
