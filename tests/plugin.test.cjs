@@ -255,7 +255,7 @@ test("does not flag a broad exception used by a bounded retry with re-raise", ()
       "        if attempt == 2:",
       "            raise",
       "        sleep(3)"
-    ].join("\\n")),
+    ].join("\n")),
     file("HyperForge/README.md", "# HyperForge"),
     file("HyperForge/.gitignore", "node_modules/")
   ]);
@@ -264,7 +264,7 @@ test("does not flag a broad exception used by a bounded retry with re-raise", ()
 
 test("continues flagging broad exceptions without a bounded retry pattern", () => {
   const report = core.scanFiles([
-    file("HyperForge/app.py", "try:\\n    run()\\nexcept Exception:\\n    pass"),
+    file("HyperForge/app.py", "try:\n    run()\nexcept Exception:\n    pass"),
     file("HyperForge/README.md", "# HyperForge"),
     file("HyperForge/.gitignore", "node_modules/")
   ]);
