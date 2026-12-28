@@ -108,7 +108,7 @@
     findings.sort((a,b)=>(ORDER[a.severity]-ORDER[b.severity]) || a.file.localeCompare(b.file) || ((a.line||0)-(b.line||0)));
     const severity = {critical:0,high:0,medium:0,low:0};
     findings.forEach(item => severity[item.severity]++);
-    return {product:"Kore Project Doctor",version:"1.4.6",generatedAt:new Date().toISOString(),summary:{sourceFiles,findings:findings.length,severity,skippedLarge,skippedUnreadable},languages,findings};
+    return {product:"Kore Project Doctor",version:"1.4.7",generatedAt:new Date().toISOString(),summary:{sourceFiles,findings:findings.length,severity,skippedLarge,skippedUnreadable},languages,findings};
   }
 
   function markdownReport(report) {
@@ -148,7 +148,7 @@
     const logo=el("div","kpd-logo","✳"),brandCopy=el("div","kpd-brand-copy");
     brandCopy.append(el("div","kpd-brand-title","Kore Project Doctor"),el("div","kpd-brand-subtitle","DIAGNÓSTICO LOCAL  •  SOMENTE LEITURA"));
     brand.append(logo,brandCopy);
-    const headerRight=el("div","kpd-header-actions"),version=el("span","kpd-version","v1.4.6"),close=el("button","kpd-close","×");
+    const headerRight=el("div","kpd-header-actions"),version=el("span","kpd-version","v1.4.7"),close=el("button","kpd-close","×");
     close.type="button";close.setAttribute("aria-label","Fechar painel");headerRight.append(version,close);header.append(brand,headerRight);
     const intro=el("div","kpd-intro");
     intro.append(el("span","kpd-eyebrow","INSPEÇÃO ESTÁTICA"),el("h2","kpd-heading","Entenda a saúde do seu projeto."),el("p","kpd-subheading","Encontre sinais de risco, qualidade e manutenção. A análise é local e não modifica seus arquivos."));
@@ -179,9 +179,17 @@
     projectLabel.append(el("span","","01 / PROJETO"),el("small","","Selecione uma pasta para começar"));
     const picker=el("input","kpd-native-picker");picker.type="file";picker.multiple=true;picker.setAttribute("webkitdirectory","");picker.setAttribute("directory","");picker.setAttribute("aria-label","Selecionar pasta do projeto");
     const drop=el("button","kpd-dropzone");drop.type="button";drop.setAttribute("aria-label","Escolher pasta do projeto");
+    drop.setAttribute("style","display:flex!important;align-items:center!important;gap:16px!important;width:calc(100% - 42px)!important;min-height:116px!important;margin:0 21px!important;padding:18px!important;border:1px solid rgba(151,171,255,.42)!important;border-radius:18px!important;background:linear-gradient(135deg,rgba(91,112,190,.24),rgba(30,43,68,.88) 55%,rgba(19,27,43,.96))!important;box-shadow:0 12px 32px rgba(0,0,0,.22),inset 0 1px 0 rgba(255,255,255,.12)!important;color:#f4f6fc!important;text-align:left!important;cursor:pointer!important");
     const dropIcon=el("span","kpd-drop-icon","↥"),dropCopy=el("span","kpd-drop-copy");
-    dropCopy.append(el("strong","","Selecionar pasta do projeto"),el("small","","Clique aqui para escolher a pasta raiz. Seus arquivos não serão enviados."));
-    const dropMeta=el("span","kpd-drop-meta","Nenhuma pasta selecionada");
+    dropIcon.setAttribute("style","display:grid!important;place-items:center!important;flex:0 0 48px!important;width:48px!important;height:48px!important;border:1px solid rgba(164,181,255,.42)!important;border-radius:14px!important;background:linear-gradient(145deg,rgba(129,151,255,.3),rgba(91,111,207,.12))!important;color:#c5d0ff!important;font-size:25px!important");
+    dropCopy.setAttribute("style","display:flex!important;flex:1 1 auto!important;min-width:0!important;flex-direction:column!important;align-items:flex-start!important;gap:7px!important;text-align:left!important");
+    const dropTitle=el("strong","","SELECIONE A PASTA DO PROJETO");
+    dropTitle.setAttribute("style","display:block!important;color:#f4f6ff!important;font-size:12px!important;font-weight:850!important;line-height:1.4!important;letter-spacing:.055em!important");
+    const dropDescription=el("small","","Clique para procurar e selecionar a pasta raiz. O Project Doctor vai ler os arquivos localmente, sem enviar nada para a internet ou modificar seu projeto.");
+    dropDescription.setAttribute("style","display:block!important;max-width:390px!important;color:#b5c1d8!important;font-size:10px!important;font-weight:500!important;line-height:1.6!important;white-space:normal!important");
+    dropCopy.append(dropTitle,dropDescription);
+    const dropMeta=el("span","kpd-drop-meta","ESCOLHER PASTA  →");
+    dropMeta.setAttribute("style","display:block!important;flex:0 0 auto!important;max-width:135px!important;padding:8px 10px!important;border:1px solid rgba(166,181,255,.3)!important;border-radius:10px!important;background:rgba(112,132,225,.17)!important;color:#d4dcff!important;font-size:9px!important;font-weight:800!important;line-height:1.4!important;text-align:center!important;letter-spacing:.035em!important;overflow-wrap:anywhere!important");
     drop.append(dropIcon,dropCopy,dropMeta);
     const controls=el("div","kpd-controls");
     const scan=el("button","kpd-primary","Analisar projeto");scan.type="button";scan.disabled=true;
