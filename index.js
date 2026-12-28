@@ -4,9 +4,9 @@
  */
 (() => {
   "use strict";
-  const SKIP_DIRS = new Set([".git",".hg",".svn",".venv","venv","env","node_modules","__pycache__",".pytest_cache",".mypy_cache",".ruff_cache","dist","build","target","vendor",".next",".nuxt","coverage"]);
+  const SKIP_DIRS = new Set([".git",".hg",".svn",".venv","venv","env","node_modules","__pycache__",".pytest_cache",".mypy_cache",".ruff_cache","dist","build","target","vendor",".next",".nuxt","coverage","checkpoints"]);
   const SOURCE_EXT = new Set([".py",".js",".jsx",".mjs",".cjs",".ts",".tsx",".java",".kt",".kts",".go",".rs",".cs",".php",".rb",".swift",".c",".h",".cpp",".hpp",".html",".css",".scss",".sh",".ps1",".sql"]);
-  const VERSION = "1.5.2";
+  const VERSION = "1.5.3";
   const MAX_FILE_BYTES = 1000000, MAX_FILES = 10000, MAX_TOTAL_BYTES = 100000000;
   const RULES = [
     ["SEC001","critical","Possível segredo hardcoded",/(?:api[_-]?key|secret|password|passwd|token|private[_-]?key)\s*[:=]\s*['"][^'"]{8,}['"]/i],
@@ -91,6 +91,14 @@
       .sort((a,b)=>b[1]-a[1] || a[0].split("/").length-b[0].split("/").length || a[0].localeCompare(b[0]))[0][0];
   }
 
+  function isIntentionalRetryCatch(lines,index) {
+    const before = lines.slice(Math.max(0,index-8),index).join("\n");
+    const after = lines.slice(index+1,Math.min(lines.length,index+9)).join("\n");
+    return /for\s+\w+\s+in\s+range\s*\(/.test(before)
+      && /\braise\b/.test(after)
+      && /\bsleep\s*\(/.test(after);
+  }
+
   function scanFiles(inputFiles) {
     const files = Array.from(inputFiles || []);
     if (files.length > MAX_FILES) throw new Error("Limite de 10.000 arquivos por análise excedido.");
@@ -122,6 +130,7 @@
       const path = pathOf(file), lines = content.split(/\r?\n/);
       lines.forEach((line,index) => {
         for (const [code,severity,title,pattern] of RULES) {
+          if (code === "BUG002" && isIntentionalRetryCatch(lines,index)) continue;
           if (pattern.test(line)) findings.push({code,severity,title,file:path,line:index+1,message:"Padrão suspeito encontrado. Revise o contexto; isto não confirma uma vulnerabilidade."});
         }
       });
