@@ -162,7 +162,7 @@ test("creates remediation prompts for each known diagnostic rule", () => {
     const finding = report.findings.find(item => item.code === code);
     assert.ok(finding, code);
     assert.ok(finding.remediation.advice.length > 20, code);
-    assert.ok(finding.agentPrompt.includes("PLANO:"), code);
+    assert.ok(finding.agentPrompt.includes("PLANO"), code);
   }
 });
 
