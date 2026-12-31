@@ -5,6 +5,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 
+
 class ManifestTests(unittest.TestCase):
     def test_kore_manifest_has_matching_identity_and_version(self):
         manifest = json.loads((ROOT / "kore.json").read_text(encoding="utf-8"))
@@ -17,6 +18,7 @@ class ManifestTests(unittest.TestCase):
         self.assertIn('const VERSION = "' + manifest["version"] + '";', index_js)
         from kore_project_doctor.scanner import VERSION as scanner_version
         self.assertEqual(scanner_version, manifest["version"])
+
 
 if __name__ == "__main__":
     unittest.main()

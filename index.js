@@ -6,27 +6,28 @@
   "use strict";
   const SKIP_DIRS = new Set([".git",".hg",".svn",".venv","venv","env","node_modules","__pycache__",".pytest_cache",".mypy_cache",".ruff_cache","dist","build","target","vendor",".next",".nuxt","coverage","checkpoints"]);
   const SOURCE_EXT = new Set([".py",".js",".jsx",".mjs",".cjs",".ts",".tsx",".java",".kt",".kts",".go",".rs",".cs",".php",".rb",".swift",".c",".h",".cpp",".hpp",".html",".css",".scss",".sh",".ps1",".sql"]);
-  const VERSION = "2.3.2";
+  const VERSION = "2.0.0";
   const MAX_FILE_BYTES = 1000000, MAX_FILES = 10000, MAX_TOTAL_BYTES = 100000000;
   const RULES = [
-    ["SEC001","critical","Possível segredo hardcoded","HIGH",/(?:api[_-]?key|secret|password|passwd|token|private[_-]?key)\s*[:=]\s*['"][^'"]{8,}['"]/i],
-    ["SEC002","high","Uso de eval()","HIGH",/\beval\s*\(/],
-    ["SEC003","high","Execução de comando potencialmente insegura","HIGH",/(?:shell\s*=\s*true|os\.system\s*\()/i],
-    ["SEC004","medium","Possível SQL montado por concatenação","MEDIUM",/(?:execute|executemany)\s*\([^)]*(?:\+\s*[A-Za-z_]|\bf['"])/i],
-    ["BUG001","low","Marcador TODO/FIXME/HACK","MEDIUM",/\b(?:TODO|FIXME|HACK|XXX)\b/],
-    ["BUG002","medium","Tratamento de exceção excessivamente amplo","MEDIUM",/\bexcept\s+(?:Exception|BaseException)\s*:/],
-    ["QLT001","low","Arquivo muito extenso","LOW",/.*/],
-    ["STR001","low","README não encontrado","CONFIRMED",/.*/],
-    ["STR002","low",".gitignore não encontrado","CONFIRMED",/.*/],
-    ["DEP001","medium","package.json inválido","CONFIRMED",/.*/],
-    ["SEC005","high","Execução dinâmica com variável","MEDIUM",/(?!)/],
-    ["SEC006","high","subprocess/child_process com shell=true","HIGH",/(?!)/],
-    ["SEC007","high","Comando de shell montado dinamicamente","MEDIUM",/(?!)/],
-    ["SEC008","high","SQL montado dinamicamente","HIGH",/(?!)/],
-    ["SEC009","medium","Possível segredo por entropia","LOW",/(?!)/],
-    ["JAVA001","high","Execução de comando potencialmente insegura (Java)","MEDIUM",/\b(Runtime\.getRuntime\(\)\.exec|ProcessBuilder)\s*\(/i],
-    ["GO001","high","Execução de comando potencialmente insegura (Go)","MEDIUM",/\bexec\.Command\s*\(/i],
-    ["QLT002","low","Import não utilizado","MEDIUM",/.*/],
+    ["SEC001","critical","Possível segredo hardcoded",/(?:api[_-]?key|secret|password|passwd|token|private[_-]?key)\s*[:=]\s*['"][^'"]{8,}['"]/i],
+    ["SEC002","high","Uso de eval()",/\beval\s*\(/],
+    ["SEC003","high","Execução de comando potencialmente insegura",/(?:shell\s*=\s*true|os\.system\s*\()/i],
+    ["SEC004","medium","Possível SQL montado por concatenação",/(?:execute|executemany)\s*\([^)]*(?:\+\s*[A-Za-z_]|\bf['"])/i],
+    ["BUG001","low","Marcador TODO/FIXME/HACK",/\b(?:TODO|FIXME|HACK|XXX)\b/],
+    ["BUG002","medium","Tratamento de exceção excessivamente amplo",/\bexcept\s+(?:Exception|BaseException)\s*:/],
+    ["QLT001","low","Arquivo muito extenso",/.*/],
+    ["STR001","low","README não encontrado",/.*/],
+    ["STR002","low",".gitignore não encontrado",/.*/],
+    ["DEP001","medium","package.json inválido",/.*/],
+    // Regras avançadas (backend AST/entropia) — placeholders para não quebrar o loop de regex
+    ["SEC005","high","Execução dinâmica com variável",/(?!)/],
+    ["SEC006","high","subprocess/child_process com shell=true",/(?!)/],
+    ["SEC007","high","Comando de shell montado dinamicamente",/(?!)/],
+    ["SEC008","high","SQL montado dinamicamente",/(?!)/],
+    ["SEC009","medium","Possível segredo por entropia",/(?!)/],
+    ["JAVA001","high","Execução de comando potencialmente insegura (Java)",/(?!)/],
+    ["GO001","high","Execução de comando potencialmente insegura (Go)",/(?!)/],
+    ["QLT002","low","Import não utilizado",/(?!)/],
   ];
   const REMEDIATIONS = {
     SEC001:{title:"Remover segredo do código",advice:"Mova o valor para uma variável de ambiente ou cofre de segredos. Se a credencial já foi compartilhada ou enviada ao Git, revogue-a e gere outra; apagar do arquivo não invalida a credencial antiga.",steps:["Identifique qual credencial é e confirme se é real sem revelar seu valor.","Substitua a constante por leitura de variável de ambiente ou secret manager.","Atualize a configuração de execução e a documentação com um exemplo sem segredo.","Se houve commit ou exposição, oriente a rotação/revogação da credencial."]},
@@ -234,7 +235,10 @@
       if (typeof content !== "string") { skippedUnreadable++; continue; }
       const path = pathOf(file), lines = content.split(/\r?\n/);
       lines.forEach((line,index) => {
-        for (const [code,severity,title,confidence,pattern] of RULES) {
+        for (const rule of RULES) {
+          const code = rule[0], severity = rule[1], title = rule[2];
+          const pattern = rule[rule.length - 1];
+          const confidence = rule.length > 4 ? rule[4] : "MEDIUM";
           if (code === "BUG002" && isIntentionalRetryCatch(lines,index)) continue;
           if (code === "QLT001") continue;
           if (code === "STR001" || code === "STR002") continue;
@@ -262,7 +266,7 @@
         for (const jf of jsFindings) findings.push(jf);
       }
 
-      if (lines.length > 1000) findings.push({code:"QLT001",severity:"low",title:"Arquivo muito extenso",confidence:"LOW",file:path,line:null,message:"Arquivo com "+lines.length+" linhas; avalie dividi-lo em módulos."});
+      if (lines.length > 1000) findings.push({code:"QLT001",severity:"low",title:"Arquivo muito extenso",file:path,line:null,message:"Arquivo com "+lines.length+" linhas; avalie dividi-lo em módulos."});
     }
     if (!rootNames.has("readme.md") && !rootNames.has("readme") && !rootNames.has("readme.txt"))
       findings.push({code:"STR001",severity:"low",title:"README não encontrado",confidence:"CONFIRMED",file:"README.md",line:null,message:"Adicione documentação inicial com propósito, instalação e uso."});
@@ -345,7 +349,7 @@
     return {$schema: "https://raw.githubusercontent.com/oasis-tcs/sarif-schema/2.1.0-rc.2/draft-schema/sarif-2.1.0-rc.2-2.json", version: "2.1.0", runs: [runs[0]]};
   }
 
-  // ============ UI ANTIGA (Liquid Glass dashboard) ============
+  // ============ UI Liquid Glass (layout antigo) ============
   globalThis.KoreProjectDoctorCore = Object.freeze({scanFiles,markdownReport,sarifReport,buildAgentPrompt,enrichFinding,detectProjectRoot,computeScore});
   if (typeof document === "undefined") return;
   const el=(tag,cls,text)=>{const n=document.createElement(tag);if(cls)n.className=cls;if(text!==undefined)n.textContent=text;return n;};
