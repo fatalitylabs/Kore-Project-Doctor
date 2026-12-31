@@ -15,7 +15,7 @@ from .ignore import IgnoreSet
 from .linters import detect_linters, run_linter
 from .scoring import compute_score, ProjectScore
 
-VERSION = "2.3.0"
+VERSION = "2.3.2"
 MAX_FILE_BYTES = 1_000_000
 MAX_FILES = 10_000
 MAX_TOTAL_BYTES = 100_000_000
