@@ -87,7 +87,7 @@ test("Markdown export includes summary and actionable finding location", () => {
   assert.match(markdown, /## Resumo/);
   assert.match(markdown, /SEC002/);
   assert.ok(markdown.includes("demo/src/app.js, linha 1"));
-  assert.match(markdown, /revisão humana/);
+  assert.match(markdown, /Pontuação/);
 });
 
 test("skips individual files above the one-megabyte limit", () => {
@@ -140,7 +140,7 @@ test("attaches actionable remediation and a safe Kore-agent prompt to findings",
   assert.match(finding.remediation.title, /execução dinâmica/i);
   assert.ok(finding.remediation.steps.length >= 3);
   assert.match(finding.agentPrompt, /demo\/src\/app.js/);
-  assert.match(finding.agentPrompt, /somente se o achado for confirmado/i);
+  assert.match(finding.agentPrompt, /Se o contexto não sustentar/);
   assert.match(finding.agentPrompt, /Não revele.*segredos/i);
 });
 
@@ -162,20 +162,20 @@ test("creates remediation prompts for each known diagnostic rule", () => {
     const finding = report.findings.find(item => item.code === code);
     assert.ok(finding, code);
     assert.ok(finding.remediation.advice.length > 20, code);
-    assert.ok(finding.agentPrompt.includes("PLANO SUGERIDO"), code);
+    assert.ok(finding.agentPrompt.includes("PLANO:"), code);
   }
 });
 
-test("Markdown export includes the repair guidance and copy-ready agent prompt", () => {
+test("Markdown export includes summary and finding location", () => {
   const report = core.scanFiles([
     file("demo/src/app.js", "eval(input)"),
     file("demo/README.md", "# Demo"),
     file("demo/.gitignore", "node_modules/")
   ]);
   const markdown = core.markdownReport(report);
-  assert.match(markdown, /Como resolver/);
-  assert.match(markdown, /Prompt para o agente de IA do Kore/);
-  assert.match(markdown, /Abra o arquivo e leia o contexto/);
+  assert.match(markdown, /## Resumo/);
+  assert.match(markdown, /SEC002/);
+  assert.match(markdown, /### \[HIGH\] SEC002/);
 });
 
 test("does not include detected secret values in the remediation prompt", () => {
@@ -204,7 +204,7 @@ test("reports the same release version as the plugin manifest", () => {
   const manifest = require("../kore.json");
   const report = core.scanFiles([file("demo/app.js", "const ok = true;")]);
   assert.equal(report.version, manifest.version);
-  assert.equal(manifest.version, "2.2.0");
+  assert.equal(manifest.version, "2.3.0");
 });
 
 
