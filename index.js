@@ -6,7 +6,7 @@
   "use strict";
   const SKIP_DIRS = new Set([".git",".hg",".svn",".venv","venv","env","node_modules","__pycache__",".pytest_cache",".mypy_cache",".ruff_cache","dist","build","target","vendor",".next",".nuxt","coverage","checkpoints"]);
   const SOURCE_EXT = new Set([".py",".js",".jsx",".mjs",".cjs",".ts",".tsx",".java",".kt",".kts",".go",".rs",".cs",".php",".rb",".swift",".c",".h",".cpp",".hpp",".html",".css",".scss",".sh",".ps1",".sql"]);
-  const VERSION = "2.1.0";
+  const VERSION = "2.2.0";
   const MAX_FILE_BYTES = 1000000, MAX_FILES = 10000, MAX_TOTAL_BYTES = 100000000;
   const RULES = [
     ["SEC001","critical","Possível segredo hardcoded","HIGH",/(?:api[_-]?key|secret|password|passwd|token|private[_-]?key)\s*[:=]\s*['"][^'"]{8,}['"]/i],
@@ -86,6 +86,29 @@
     return /for\s+\w+\s+in\s+range\s*\(/.test(before)
       && /\braise\b/.test(after)
       && /\bsleep\s*\(/.test(after);
+  }
+
+  function _cyclomaticComplexity(source) {
+    let complexity = 1;
+    for (const m of source.matchAll(/\b(?:if|else if|for|for\s*\(|while|do\s*\{|case\s+|catch\s*\(|\?\s*[^:]|&&|\|\|)\b/g)) {
+      complexity += 1;
+    }
+    return complexity;
+  }
+
+  function _unusedImportsJS(content) {
+    const findings = [];
+    const importRe = /import\s*\{\s*([^}]+)\s*\}\s*from\s*['"]([^'"]+)['"]/g;
+    for (const m of content.matchAll(importRe)) {
+      const importedNames = m[1].split(",").map(n => n.trim());
+      for (const name of importedNames) {
+        const occurrences = (content.match(new RegExp("\\b" + name + "\\b", "g")) || []).length;
+        if (occurrences <= 1) {
+          findings.push({code:"QLT002",severity:"low",title:"Import não utilizado (JS/TS)",confidence:"LOW",message:`Import '${name}' pode não ser utilizado.`});
+        }
+      }
+    }
+    return findings;
   }
 
   function _entropy(text) {
@@ -273,6 +296,19 @@
       if (ext === ".js" || ext === ".jsx" || ext === ".ts" || ext === ".tsx") {
         const jsFindings = analyzeJS(content, path);
         for (const jf of jsFindings) findings.push(jf);
+      }
+
+      // Complexidade ciclomática e imports não utilizados para JS/TS
+      if (ext === ".js" || ext === ".jsx" || ext === ".ts" || ext === ".tsx") {
+        const cc = _cyclomaticComplexity(content);
+        if (cc > 10) {
+          findings.push({code:"QLT002",severity:"low",title:"Alta complexidade ciclomática (JS/TS)",confidence:"LOW",file:path,line:null,message:`Complexidade ciclomática aproximada: ${cc} (acima do limite de 10).`});
+        }
+        const unused = _unusedImportsJS(content);
+        for (const uf of unused) {
+          uf.file = path;
+          findings.push(uf);
+        }
       }
       if (lines.length > 1000) findings.push({code:"QLT001",severity:"low",title:"Arquivo muito extenso",confidence:"LOW",file:path,line:null,message:"Arquivo com "+lines.length+" linhas; avalie dividi-lo em módulos."});
     }

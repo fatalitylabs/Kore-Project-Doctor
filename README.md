@@ -136,6 +136,64 @@ Para arquivos `.py`, o scanner usa a árvore sintática (AST, stdlib `ast`) sem 
 - Segredos por entropia (strings aleatórias longas)
 - Métricas: funções, classes, imports, maior função, complexidade ciclomática máxima, funções acima do limite (CC > 10)
 
+## Análise JS/TS aprimorada
+
+Para arquivos `.js`, `.jsx`, `.ts` e `.tsx`, o scanner detecta:
+
+- `eval()` com argumento variável (não literal)
+- `child_process` com `shell:true`
+- SQL montado com template literal ou concatenação
+- Segredos por entropia em atribuições
+- Complexidade ciclomática aproximada (acima de 10 gera achado)
+- Imports ES6 possivelmente não utilizados
+
+## Histórico de análises (SQLite)
+
+Use `--history <caminho-para-banco.sqlite>` para salvar cada execução em um banco
+SQLite local (fora do projeto analisado). Permite comparar runs anteriores e
+identificar achados novos, corrigidos e persistentes entre versões.
+
+```bash
+kore-project-doctor ./meu-projeto --history ~/.kore-doctor-history.sqlite
+```
+
+## Linters locais
+
+Use `--linters` para executar linters locais detectados no PATH como motores
+opcionais de validação (sem instalar nada):
+
+- Python: `ruff`, `mypy`, `bandit`
+- JavaScript/TypeScript: `eslint`, `tsc`
+- Go: `golangci-lint`
+
+```bash
+kore-project-doctor ./meu-projeto --linters
+```
+
+## Servidor MCP para o agente do Kore
+
+Use `--mcp` para iniciar o servidor MCP stdio, expondo duas ferramentas só de
+leitura ao agente de IA do Kore:
+
+- `escanear_projeto(pasta)` — diagnóstico estático com nota, resumo e achados mascarados
+- `checar_trecho(texto, nome_arquivo?)` — revisão de trecho antes de ser escrito
+
+```bash
+kore-project-doctor --mcp
+```
+
+## Pre-commit hook
+
+Copie `pre_commit.py` para `.git/hooks/pre-commit` para barrar commits com
+achados críticos ou altos:
+
+```bash
+cp pre_commit.py .git/hooks/pre-commit
+chmod +x .git/hooks/pre-commit
+```
+
+Para pular uma vez: `git commit --no-verify`.
+
 ## SARIF 2.1.0
 
 O relatório SARIF é compatível com GitHub Code Scanning e outros ingestores. Cada regra vira uma `toolingRule` e cada achado um `result` com nível, localização, confiança e severidade.

@@ -4,15 +4,18 @@ from __future__ import annotations
 import json
 import re
 from collections import Counter
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
 from .ast_python import analyze_python_ast, python_metrics
 from .config import DoctorConfig, load_config
+from .history import HistoryDB
 from .ignore import IgnoreSet
+from .linters import detect_linters, run_linter
 from .scoring import compute_score, ProjectScore
 
-VERSION = "2.1.0"
+VERSION = "2.2.0"
 MAX_FILE_BYTES = 1_000_000
 MAX_FILES = 10_000
 MAX_TOTAL_BYTES = 100_000_000
@@ -53,13 +56,12 @@ PATTERNS = (
         "MEDIUM",
         r"""(?i)(?:execute|executemany)\s*\([^)]*(?:\+\s*[A-Za-z_]|\bf['"])""",
     ),
-    ("BUG001", "low", "Marcador TODO/FIXME/HACK", "MEDIUM", r"\b(?:TODO|FIXME|HACK|XXX)\b"),
     (
-        "BUG002",
-        "medium",
-        "Tratamento de exceção excessivamente amplo",
+        "SEC005",
+        "high",
+        "Execução dinâmica com variável",
         "MEDIUM",
-        r"\bexcept\s+(?:Exception|BaseException)\s*:",
+        r"""(?i)\b(eval|exec|compile)\s*\(\s*[A-Za-z_]""",
     ),
     (
         "JAVA001",
@@ -75,12 +77,20 @@ PATTERNS = (
         "MEDIUM",
         r"\bexec\.Command\s*\(",
     ),
+    ("BUG001", "low", "Marcador TODO/FIXME/HACK", "MEDIUM", r"\b(?:TODO|FIXME|HACK|XXX)\b"),
+    (
+        "BUG002",
+        "medium",
+        "Tratamento de exceção excessivamente amplo",
+        "MEDIUM",
+        r"\b(?:except\s+(?:Exception|BaseException)\s*:|catch\s*\((?:Exception|Error)\s*\))",
+    ),
     ("QLT001", "low", "Arquivo muito extenso", "LOW", r".*"),
     ("QLT002", "low", "Import não utilizado", "MEDIUM", r".*"),
     ("STR001", "low", "README não encontrado", "CONFIRMED", r".*"),
     ("STR002", "low", ".gitignore não encontrado", "CONFIRMED", r".*"),
     ("DEP001", "medium", "package.json inválido", "CONFIRMED", r".*"),
-    # SEC009 é tratado pelo AST (entropia); pattern placeholder para não quebrar o loop de regex
+    # SEC009 é tratado por entropia; placeholder para não quebrar o loop de regex
     ("SEC009", "medium", "Possível segredo por entropia", "LOW", r"(?!)"),
 )
 
@@ -98,6 +108,19 @@ MANIFESTS = {
     "gemfile": "Ruby",
 }
 
+# Strings longas que não são segredos (falsos positivos conhecidos de entropia)
+ENTROPY_WHITELIST = {
+    "sha256", "sha1", "md5", "uuid", "guid", "nonce", "salt",
+    "access_token", "refresh_token", "session_id", "request_id",
+    "correlation_id", "trace_id", "span_id",
+}
+
+# Padrões de versão/hash que não são segredos
+_VERSION_HASH_RE = re.compile(
+    r"^(?:[0-9a-f]{40}|[0-9a-f]{64}|[0-9a-f]{32}|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$",
+    re.IGNORECASE,
+)
+
 
 def _mask_secret(value: str) -> str:
     """Mascara um valor de segredo: 4 primeiros + 4 últimos, *** se curto."""
@@ -112,6 +135,19 @@ def _extract_secret(line: str) -> str | None:
     if m:
         return m.group(1)
     return None
+
+
+def _is_likely_secret(value: str) -> bool:
+    """Decide se uma string de alta entropia é provavelmente um segredo."""
+    low = value.lower()
+    # Whitelist de falsos positivos conhecidos
+    for wl in ENTROPY_WHITELIST:
+        if wl in low:
+            return False
+    # Hashes/UUIDs puros não são segredos de API
+    if _VERSION_HASH_RE.match(value):
+        return False
+    return True
 
 
 def _ignored(path: Path, ignore_set: IgnoreSet | None) -> bool:
@@ -150,6 +186,64 @@ def _finding(
         "line": line,
         "confidence": confidence,
     }
+
+
+def _cyclomatic_complexity_js_ts(source: str) -> int:
+    """Complexidade ciclomática aproximada para JS/TS via regex."""
+    complexity = 1
+    for match in re.finditer(
+        r"\b(?:if|else if|for|for\s*\(|while|do\s*\{|case\s+|catch\s*\(|\?\s*[^:]|&&|\|\|)\b",
+        source,
+    ):
+        complexity += 1
+    return complexity
+
+
+def _cyclomatic_complexity_java(source: str) -> int:
+    """Complexidade ciclomática aproximada para Java via regex."""
+    complexity = 1
+    for match in re.finditer(
+        r"\b(?:if|else if|for|for\s*\(|while|do\s*\{|case\s+|catch\s*\(|\?\s*[^:]|&&|\|\|)\b",
+        source,
+    ):
+        complexity += 1
+    return complexity
+
+
+def _cyclomatic_complexity_go(source: str) -> int:
+    """Complexidade ciclomática aproximada para Go via regex."""
+    complexity = 1
+    for match in re.finditer(
+        r"\b(?:if|else if|for|for\s*\(|switch|case\s+|&&|\|\|)\b",
+        source,
+    ):
+        complexity += 1
+    return complexity
+
+
+def _js_ts_unused_imports(source: str) -> list[dict[str, Any]]:
+    """Detecta imports ES6 não utilizados (heurística simples)."""
+    findings: list[dict[str, Any]] = []
+    import_re = re.compile(r"import\s*\{\s*([^}]+)\s*\}\s*from\s*['\"]([^'\"]+)['\"]")
+    for m in import_re.finditer(source):
+        imported_names = [n.strip() for n in m.group(1).split(",")]
+        source_name = m.group(2)
+        for name in imported_names:
+            # Se o nome aparece apenas na linha do import, pode ser não utilizado
+            occurrences = len(re.findall(r"\b" + re.escape(name) + r"\b", source))
+            if occurrences <= 1:
+                findings.append(
+                    {
+                        "code": "QLT002",
+                        "severity": "low",
+                        "title": "Import não utilizado (JS/TS)",
+                        "message": f"Import '{name}' de '{source_name}' pode não ser utilizado.",
+                        "file": "",  # preenchido pelo chamador
+                        "line": None,
+                        "confidence": "LOW",
+                    }
+                )
+    return findings
 
 
 def _discover_files(base: Path, ignore_set: IgnoreSet | None) -> list[Path]:
@@ -204,7 +298,6 @@ def _criticality(files: list[Path], base: Path, graph: dict[str, list[str]]) -> 
 
     for src, deps in graph.items():
         for dep in deps:
-            # resolve dep como caminho relativo aproximado dentro do projeto
             for f in files:
                 rel = f.relative_to(base).as_posix()
                 if rel.endswith(dep) or dep.replace("-", "_") in rel:
@@ -217,6 +310,8 @@ def _criticality(files: list[Path], base: Path, graph: dict[str, list[str]]) -> 
 def scan_project(
     root: str | Path,
     config: DoctorConfig | None = None,
+    history_db: HistoryDB | None = None,
+    run_linters: bool = False,
 ) -> dict[str, Any]:
     """Analyze a project tree without executing or modifying its files."""
     base = Path(root).expanduser().resolve()
@@ -286,7 +381,7 @@ def scan_project(
                 if code == "QLT001":
                     continue  # tratado após a leitura das linhas
                 if code in ("STR001", "STR002", "DEP001", "QLT002", "SEC009"):
-                    continue  # tratados após a varredura de arquivos ou pelo AST
+                    continue  # tratados após a varredura de arquivos ou pelo AST/entropia
                 if re.search(pattern, line):
                     message = "Padrão suspeito encontrado. Revise o contexto; isto não confirma uma vulnerabilidade."
                     if code == "SEC001" and config.mask_secrets:
@@ -306,7 +401,7 @@ def scan_project(
                         )
                     )
 
-        # Análise AST para Python (detecta padrões que regex linha a linha perde)
+        # Análise AST para Python
         if suffix == ".py":
             ast_findings = analyze_python_ast(content, relative)
             for af in ast_findings:
@@ -332,6 +427,37 @@ def scan_project(
             py_metrics["functions_above_complexity_threshold"] += m[
                 "functions_above_complexity_threshold"
             ]
+
+        # Complexidade ciclomática e imports não utilizados para JS/TS
+        if suffix in (".js", ".jsx", ".ts", ".tsx"):
+            cc = _cyclomatic_complexity_js_ts(content)
+            if cc > py_metrics["max_cyclomatic_complexity"]:
+                py_metrics["max_cyclomatic_complexity"] = cc
+            js_unused = _js_ts_unused_imports(content)
+            for uf in js_unused:
+                findings.append(
+                    _finding(
+                        uf["code"],
+                        uf["severity"],
+                        uf["title"],
+                        uf["message"],
+                        relative,
+                        uf["line"],
+                        uf["confidence"],
+                    )
+                )
+
+        # Complexidade ciclomática para Java
+        if suffix == ".java":
+            cc = _cyclomatic_complexity_java(content)
+            if cc > py_metrics["max_cyclomatic_complexity"]:
+                py_metrics["max_cyclomatic_complexity"] = cc
+
+        # Complexidade ciclomática para Go
+        if suffix == ".go":
+            cc = _cyclomatic_complexity_go(content)
+            if cc > py_metrics["max_cyclomatic_complexity"]:
+                py_metrics["max_cyclomatic_complexity"] = cc
 
         if len(lines) > 1_000:
             findings.append(
@@ -437,7 +563,6 @@ def scan_project(
         if lock_path.is_file() and not lock_path.is_symlink():
             try:
                 content = lock_path.read_text(encoding="utf-8", errors="replace")
-                # Contagem heurística: linhas que iniciam dependência no lockfile
                 count = 0
                 for line in content.splitlines():
                     stripped = line.strip()
@@ -460,15 +585,66 @@ def scan_project(
         f for f in findings if not config.is_suppressed(str(f["code"]), str(f["file"]))
     ]
 
+    # Detecção de secrets por entropia em strings de código (Python/JS)
+    for path in files:
+        suffix = path.suffix.lower()
+        if suffix not in (".py", ".js", ".jsx", ".ts", ".tsx"):
+            continue
+        content = _read_text(path)
+        if content is None:
+            continue
+        relative = path.relative_to(base).as_posix()
+        for line_number, line in enumerate(content.splitlines(), start=1):
+            # Strings atribuídas a variáveis com nome de segredo
+            m = re.search(
+                r"""(?i)(?:api[_-]?key|secret|password|passwd|token|private[_-]?key)\s*[:=]\s*['"]([^'"]{20,})['"]""",
+                line,
+            )
+            if m:
+                secret = m.group(1)
+                if _is_likely_secret(secret):
+                    ent = _entropy(secret)
+                    if ent > 4.5:
+                        masked = _mask_secret(secret)
+                        findings.append(
+                            _finding(
+                                "SEC009",
+                                "medium",
+                                "Possível segredo por entropia",
+                                f"Valor mascarado: {masked}. Variável com alta entropia ({ent:.1f}) pode ser um segredo hardcoded.",
+                                relative,
+                                line_number,
+                                "MEDIUM",
+                            )
+                        )
+
     severity_counts = Counter(item["severity"] for item in findings)
     score: ProjectScore | None = None
     if config.score:
         score = compute_score(findings)
 
-    return {
+    # Execução de linters locais (opcional)
+    linter_results = {}
+    if run_linters:
+        detected = detect_linters()
+        for name, lr in detected.items():
+            if lr.available:
+                target = base
+                lr_result = run_linter(name, target)
+                linter_results[name] = {
+                    "available": lr_result.available,
+                    "version": lr_result.version,
+                    "exit_code": lr_result.exit_code,
+                    "output": lr_result.output,
+                    "error": lr_result.error,
+                }
+
+    resultado = {
         "tool": "Kore Project Doctor",
         "version": VERSION,
         "project": base.name,
+        "project_path": str(base),
+        "generated_at": datetime.now(timezone.utc).isoformat(),
         "summary": {
             "files_discovered": len(files),
             "source_files": source_count,
@@ -485,11 +661,36 @@ def scan_project(
         "findings": findings,
         "score": score.as_dict() if score else None,
         "dependency_graph": graph,
+        "linters": linter_results,
         "limitations": [
             "Análise heurística: resultados precisam de revisão humana.",
             "Não executa código do projeto nem instala dependências.",
             "Não consulta bases online de CVEs.",
             "Arquivos binários, diretórios ignorados e arquivos acima de 1 MB não são analisados.",
             "Achados com segredos mostram o valor mascarado; o valor original nunca é gravado.",
+            "Complexidade ciclomática para JS/TS/Java/Go é aproximada (regex).",
         ],
     }
+
+    # Salva no histórico se solicitado
+    if history_db is not None:
+        try:
+            history_db.save_run(resultado)
+        except Exception:
+            # Não falha a análise por erro no histórico
+            pass
+
+    return resultado
+
+
+def _entropy(text: str) -> float:
+    """Entropia de Shannon de uma string."""
+    if not text:
+        return 0.0
+    freq: dict[str, int] = {}
+    for ch in text:
+        freq[ch] = freq.get(ch, 0) + 1
+    length = len(text)
+    import math
+
+    return -sum((count / length) * math.log2(count / length) for count in freq.values())

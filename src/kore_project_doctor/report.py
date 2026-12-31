@@ -68,6 +68,18 @@ def render_markdown(result: dict[str, Any]) -> str:
             ]
         )
 
+    linters = result.get("linters") or {}
+    if linters:
+        lines.extend(["", "### Linters Locais", ""])
+        for name, lr in linters.items():
+            status = "disponível" if lr.get("available") else "indisponível"
+            ver = f" ({lr.get('version')})" if lr.get("version") else ""
+            lines.append(f"- {name}{ver}: {status}")
+            if lr.get("error"):
+                lines.append(f"  - erro: {lr['error']}")
+            if lr.get("output"):
+                lines.append(f"  - saída: {lr['output'][:200]}")
+
     lines.extend(["", "### Por gravidade", ""])
 
     for level in ("critical", "high", "medium", "low", "info"):

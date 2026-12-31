@@ -6,7 +6,10 @@ import json
 import sys
 from pathlib import Path
 
-from .config import DoctorConfig, load_config
+from .config import DoctorConfig, load_config, load_config_str
+from .history import HistoryDB
+from .linters import linters_summary
+from .mcp_server import run_mcp
 from .report import write_reports
 from .scanner import scan_project
 
@@ -62,8 +65,29 @@ def main() -> int:
         default=False,
         help="Desativa o mascaramento de valores de segredo nos achados",
     )
+    parser.add_argument(
+        "--history",
+        default=None,
+        help="Caminho para o banco SQLite de histórico de análises (opcional)",
+    )
+    parser.add_argument(
+        "--linters",
+        action="store_true",
+        default=False,
+        help="Executa linters locais detectados (ruff, eslint, tsc, golangci-lint, mypy, bandit)",
+    )
+    parser.add_argument(
+        "--mcp",
+        action="store_true",
+        default=False,
+        help="Inicia o servidor MCP stdio para o agente do Kore",
+    )
 
     args = parser.parse_args()
+
+    if args.mcp:
+        run_mcp()
+        return 0
 
     try:
         project = Path(args.project).expanduser().resolve()
@@ -72,16 +96,6 @@ def main() -> int:
         if args.config:
             config_path = Path(args.config).expanduser().resolve()
             if config_path.is_file():
-                config = load_config(project)  # base defaults
-                # sobrescreve com o arquivo explícito
-                import tomllib
-
-                with config_path.open("rb") as fh:
-                    data = tomllib.load(fh)
-                # reconstrói com dados do arquivo
-                from .config import load_config_str
-
-                # ler o arquivo como texto e usar load_config_str
                 text = config_path.read_text(encoding="utf-8")
                 config = load_config_str(text)
         else:
@@ -97,7 +111,16 @@ def main() -> int:
         if args.no_mask:
             config.mask_secrets = False
 
-        result = scan_project(project, config)
+        history_db: HistoryDB | None = None
+        if args.history:
+            history_db = HistoryDB(args.history)
+
+        result = scan_project(
+            project,
+            config,
+            history_db=history_db,
+            run_linters=args.linters,
+        )
 
         if args.json_only:
             print(json.dumps(result, ensure_ascii=False, indent=2))
@@ -115,6 +138,22 @@ def main() -> int:
             print(f"Relatório SARIF: {sarif_path}")
         if result.get("score"):
             print(f"Pontuação de saúde: {result['score']['score']} / 100 — Grau {result['score']['grade']}")
+
+        # Histórico de análises
+        if history_db is not None:
+            runs = history_db.list_runs(project.name, limit=5)
+            print(f"Histórico salvo: {len(runs)} execução(ões) para '{project.name}'.")
+
+        # Linters locais
+        if args.linters:
+            linters = result.get("linters", {})
+            if linters:
+                print("\n" + linters_summary({k: type("LR", (), {"available": v.get("available", False), "version": v.get("version")})() for k, v in linters.items()}))
+                for name, lr in linters.items():
+                    if lr.get("error"):
+                        print(f"  [{name}] erro: {lr['error']}")
+            else:
+                print("\nNenhum linter local disponível.")
 
         # Fail-on threshold
         fail_on = config.fail_on
