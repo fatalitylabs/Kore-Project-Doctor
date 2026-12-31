@@ -7,7 +7,11 @@ from collections import Counter
 from pathlib import Path
 from typing import Any
 
-VERSION = "1.5.3"
+from .config import DoctorConfig, load_config
+from .ignore import IgnoreSet
+from .scoring import compute_score, ProjectScore
+
+VERSION = "2.0.0"
 MAX_FILE_BYTES = 1_000_000
 MAX_FILES = 10_000
 MAX_TOTAL_BYTES = 100_000_000
@@ -23,34 +27,45 @@ SOURCE_SUFFIXES = {
     ".c", ".h", ".cpp", ".hpp", ".html", ".css", ".scss", ".sh",
     ".ps1", ".sql",
 }
+
+# (code, severity, title, confidence, pattern)
 PATTERNS = (
     (
         "SEC001",
         "critical",
         "Possível segredo hardcoded",
+        "HIGH",
         r"""(?i)(?:api[_-]?key|secret|password|passwd|token|private[_-]?key)\s*[:=]\s*['"][^'"]{8,}['"]""",
     ),
-    ("SEC002", "high", "Uso de eval()", r"\beval\s*\("),
+    ("SEC002", "high", "Uso de eval()", "HIGH", r"\beval\s*\("),
     (
         "SEC003",
         "high",
         "Execução de comando potencialmente insegura",
+        "HIGH",
         r"(?i)(?:shell\s*=\s*True|os\.system\s*\()",
     ),
     (
         "SEC004",
         "medium",
         "Possível SQL montado por concatenação",
+        "MEDIUM",
         r"""(?i)(?:execute|executemany)\s*\([^)]*(?:\+\s*[A-Za-z_]|\bf['"])""",
     ),
-    ("BUG001", "low", "Marcador TODO/FIXME/HACK", r"\b(?:TODO|FIXME|HACK|XXX)\b"),
+    ("BUG001", "low", "Marcador TODO/FIXME/HACK", "MEDIUM", r"\b(?:TODO|FIXME|HACK|XXX)\b"),
     (
         "BUG002",
         "medium",
         "Tratamento de exceção excessivamente amplo",
+        "MEDIUM",
         r"\bexcept\s+(?:Exception|BaseException)\s*:",
     ),
+    ("QLT001", "low", "Arquivo muito extenso", "LOW", r".*"),
+    ("STR001", "low", "README não encontrado", "CONFIRMED", r".*"),
+    ("STR002", "low", ".gitignore não encontrado", "CONFIRMED", r".*"),
+    ("DEP001", "medium", "package.json inválido", "CONFIRMED", r".*"),
 )
+
 MANIFESTS = {
     "package.json": "Node.js / JavaScript",
     "pyproject.toml": "Python",
@@ -66,9 +81,27 @@ MANIFESTS = {
 }
 
 
-def _ignored(path: Path) -> bool:
-    """Return whether any path segment belongs to a known generated directory."""
-    return any(part in SKIP_DIRS for part in path.parts)
+def _mask_secret(value: str) -> str:
+    """Mascara um valor de segredo: 4 primeiros + 4 últimos, *** se curto."""
+    if len(value) <= 10:
+        return "***"
+    return value[:4] + "…" + value[-4:]
+
+
+def _extract_secret(line: str) -> str | None:
+    """Tenta extrair o valor do segredo de uma linha matched por SEC001."""
+    m = re.search(r"""['"]([^'"]{8,})['"]""", line)
+    if m:
+        return m.group(1)
+    return None
+
+
+def _ignored(path: Path, ignore_set: IgnoreSet | None) -> bool:
+    if any(part in SKIP_DIRS for part in path.parts):
+        return True
+    if ignore_set is not None and ignore_set.is_ignored(str(path)):
+        return True
+    return False
 
 
 def _read_text(path: Path) -> str | None:
@@ -88,6 +121,7 @@ def _finding(
     message: str,
     relative: str,
     line: int | None = None,
+    confidence: str = "MEDIUM",
 ) -> dict[str, Any]:
     return {
         "code": code,
@@ -96,17 +130,18 @@ def _finding(
         "message": message,
         "file": relative,
         "line": line,
+        "confidence": confidence,
     }
 
 
-def _discover_files(base: Path) -> list[Path]:
+def _discover_files(base: Path, ignore_set: IgnoreSet | None) -> list[Path]:
     """Collect project files while enforcing the scanner's file-count limit."""
     files: list[Path] = []
     for path in base.rglob("*"):
         try:
             if path.is_symlink() or not path.is_file():
                 continue
-            if _ignored(path.relative_to(base)):
+            if _ignored(path.relative_to(base), ignore_set):
                 continue
             files.append(path)
             if len(files) > MAX_FILES:
@@ -117,19 +152,82 @@ def _discover_files(base: Path) -> list[Path]:
     return files
 
 
-def scan_project(root: str | Path) -> dict[str, Any]:
+def _build_dependency_graph(files: list[Path], base: Path) -> dict[str, list[str]]:
+    """Constrói um grafo simples de imports a partir de statements de import/require."""
+    graph: dict[str, list[str]] = {}
+    import_re = re.compile(
+        r"""(?:^\s*import\s+[\w\s,.*{}]+from\s+['"]([^'"]+)['"]|^\s*from\s+['"]([^'"]+)['"]\s+import|^\s*require\s*\(\s*['"]([^'"]+)['"]\s*\))""",
+        re.MULTILINE,
+    )
+    for path in files:
+        suffix = path.suffix.lower()
+        if suffix not in {".py", ".js", ".jsx", ".ts", ".tsx", ".mjs", ".cjs"}:
+            continue
+        content = _read_text(path)
+        if content is None:
+            continue
+        rel = path.relative_to(base).as_posix()
+        deps: list[str] = []
+        for m in import_re.finditer(content):
+            dep = m.group(1) or m.group(2) or m.group(3)
+            if dep and not dep.startswith("."):
+                deps.append(dep)
+        if deps:
+            graph[rel] = deps
+    return graph
+
+
+def _criticality(files: list[Path], base: Path, graph: dict[str, list[str]]) -> dict[str, int]:
+    """Pontuação de criticidade por arquivo baseada em dependentes diretos e transitivos."""
+    dependents: dict[str, int] = {f.relative_to(base).as_posix(): 0 for f in files}
+
+    def _add_dependent(target: str) -> None:
+        dependents[target] = dependents.get(target, 0) + 1
+
+    for src, deps in graph.items():
+        for dep in deps:
+            # resolve dep como caminho relativo aproximado dentro do projeto
+            for f in files:
+                rel = f.relative_to(base).as_posix()
+                if rel.endswith(dep) or dep.replace("-", "_") in rel:
+                    _add_dependent(rel)
+                    break
+
+    return dependents
+
+
+def scan_project(
+    root: str | Path,
+    config: DoctorConfig | None = None,
+) -> dict[str, Any]:
     """Analyze a project tree without executing or modifying its files."""
     base = Path(root).expanduser().resolve()
     if not base.exists() or not base.is_dir():
         raise ValueError(f"Diretório inválido: {base}")
 
-    files = _discover_files(base)
+    if config is None:
+        config = load_config(base)
+
+    ignore_set = IgnoreSet.from_root(base)
+    files = _discover_files(base, ignore_set)
     findings: list[dict[str, Any]] = []
     languages: Counter[str] = Counter()
     source_count = 0
     total_bytes = 0
     total_read_bytes = 0
     unreadable = 0
+    skipped_ignored = 0
+
+    # Conta arquivos pulados por ignore para cobertura
+    for path in base.rglob("*"):
+        try:
+            if path.is_symlink() or not path.is_file():
+                continue
+            rel = path.relative_to(base).as_posix()
+            if _ignored(path.relative_to(base), ignore_set):
+                skipped_ignored += 1
+        except OSError:
+            continue
 
     for path in files:
         relative = path.relative_to(base).as_posix()
@@ -158,16 +256,27 @@ def scan_project(root: str | Path) -> dict[str, Any]:
 
         lines = content.splitlines()
         for line_number, line in enumerate(lines, start=1):
-            for code, severity, title, pattern in PATTERNS:
+            for code, severity, title, confidence, pattern in PATTERNS:
+                if code == "QLT001":
+                    continue  # tratado após a leitura das linhas
+                if code in ("STR001", "STR002", "DEP001"):
+                    continue  # tratados após a varredura de arquivos
                 if re.search(pattern, line):
+                    message = "Padrão suspeito encontrado. Revise o contexto; isto não confirma uma vulnerabilidade."
+                    if code == "SEC001" and config.mask_secrets:
+                        secret = _extract_secret(line)
+                        if secret:
+                            masked = _mask_secret(secret)
+                            message = f"Valor mascarado: {masked}. Revise o contexto; isto não confirma uma vulnerabilidade."
                     findings.append(
                         _finding(
                             code,
                             severity,
                             title,
-                            "Padrão suspeito encontrado. Revise o contexto; isto não confirma uma vulnerabilidade.",
+                            message,
                             relative,
                             line_number,
+                            confidence,
                         )
                     )
 
@@ -179,6 +288,8 @@ def scan_project(root: str | Path) -> dict[str, Any]:
                     "Arquivo muito extenso",
                     f"Arquivo com {len(lines)} linhas; avalie dividi-lo em módulos.",
                     relative,
+                    None,
+                    "LOW",
                 )
             )
 
@@ -188,52 +299,63 @@ def scan_project(root: str | Path) -> dict[str, Any]:
     )
 
     if not any(name in root_names for name in ("readme.md", "readme", "readme.txt")):
-        findings.append(
-            _finding(
-                "STR001",
-                "low",
-                "README não encontrado",
-                "Adicione documentação inicial com propósito, instalação e uso.",
-                "README.md",
+        if not config.is_suppressed("STR001", "README.md"):
+            findings.append(
+                _finding(
+                    "STR001",
+                    "low",
+                    "README não encontrado",
+                    "Adicione documentação inicial com propósito, instalação e uso.",
+                    "README.md",
+                    None,
+                    "CONFIRMED",
+                )
             )
-        )
 
     if ".gitignore" not in root_names:
-        findings.append(
-            _finding(
-                "STR002",
-                "low",
-                ".gitignore não encontrado",
-                "Considere ignorar ambientes virtuais, dependências e builds.",
-                ".gitignore",
+        if not config.is_suppressed("STR002", ".gitignore"):
+            findings.append(
+                _finding(
+                    "STR002",
+                    "low",
+                    ".gitignore não encontrado",
+                    "Considere ignorar ambientes virtuais, dependências e builds.",
+                    ".gitignore",
+                    None,
+                    "CONFIRMED",
+                )
             )
-        )
 
     dependency_counts: dict[str, int] = {}
     package = base / "package.json"
     if package.is_file() and not package.is_symlink():
-        try:
-            data = json.loads(package.read_text(encoding="utf-8"))
-            if not isinstance(data, dict):
-                raise ValueError("O manifesto precisa ser um objeto JSON.")
-            for section in (
-                "dependencies",
-                "devDependencies",
-                "optionalDependencies",
-            ):
-                values = data.get(section, {})
-                if isinstance(values, dict):
-                    dependency_counts[section] = len(values)
-        except (OSError, UnicodeError, json.JSONDecodeError, ValueError):
-            findings.append(
-                _finding(
-                    "DEP001",
-                    "medium",
-                    "package.json inválido",
-                    "Não foi possível interpretar o manifesto JSON como um objeto válido.",
-                    "package.json",
+        if config.is_suppressed("DEP001", "package.json"):
+            dependency_counts = {}
+        else:
+            try:
+                data = json.loads(package.read_text(encoding="utf-8"))
+                if not isinstance(data, dict):
+                    raise ValueError("O manifesto precisa ser um objeto JSON.")
+                for section in (
+                    "dependencies",
+                    "devDependencies",
+                    "optionalDependencies",
+                ):
+                    values = data.get(section, {})
+                    if isinstance(values, dict):
+                        dependency_counts[section] = len(values)
+            except (OSError, UnicodeError, json.JSONDecodeError, ValueError):
+                findings.append(
+                    _finding(
+                        "DEP001",
+                        "medium",
+                        "package.json inválido",
+                        "Não foi possível interpretar o manifesto JSON como um objeto válido.",
+                        "package.json",
+                        None,
+                        "CONFIRMED",
+                    )
                 )
-            )
 
     requirements = base / "requirements.txt"
     if requirements.is_file() and not requirements.is_symlink():
@@ -248,7 +370,23 @@ def scan_project(root: str | Path) -> dict[str, Any]:
         except OSError:
             pass
 
+    # Grafo de dependências e criticidade (CodeMap)
+    graph = _build_dependency_graph(files, base)
+    dependents = _criticality(files, base, graph)
+    for item in findings:
+        rel = str(item.get("file", ""))
+        item["dependents"] = dependents.get(rel, 0)
+
+    # Aplica supressões de regras individuais já reportadas
+    findings = [
+        f for f in findings if not config.is_suppressed(str(f["code"]), str(f["file"]))
+    ]
+
     severity_counts = Counter(item["severity"] for item in findings)
+    score: ProjectScore | None = None
+    if config.score:
+        score = compute_score(findings)
+
     return {
         "tool": "Kore Project Doctor",
         "version": VERSION,
@@ -258,6 +396,7 @@ def scan_project(root: str | Path) -> dict[str, Any]:
             "source_files": source_count,
             "source_size_bytes": total_bytes,
             "unreadable_or_oversized": unreadable,
+            "skipped_ignored": skipped_ignored,
             "languages_by_file": dict(sorted(languages.items())),
             "technologies": technologies,
             "dependency_counts": dependency_counts,
@@ -265,10 +404,13 @@ def scan_project(root: str | Path) -> dict[str, Any]:
             "findings_by_severity": dict(severity_counts),
         },
         "findings": findings,
+        "score": score.as_dict() if score else None,
+        "dependency_graph": graph,
         "limitations": [
             "Análise heurística: resultados precisam de revisão humana.",
             "Não executa código do projeto nem instala dependências.",
             "Não consulta bases online de CVEs.",
             "Arquivos binários, diretórios ignorados e arquivos acima de 1 MB não são analisados.",
+            "Achados com segredos mostram o valor mascarado; o valor original nunca é gravado.",
         ],
     }

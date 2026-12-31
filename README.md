@@ -2,9 +2,9 @@
 
 Diagnóstico estático e somente leitura para projetos de software. Identifica sinais de problemas de qualidade, segurança e estrutura e gera relatórios para orientar uma revisão humana.
 
-## Versão 1.5.3
+## Versão 2.0.0
 
-Este repositório contém o manifesto `kore.json`, a interface visual para Kore em `index.js` + `style.css`, um núcleo de análise em Python, interface de linha de comando, relatórios Markdown/JSON e testes automatizados.
+Este repositório contém o manifesto `kore.json`, a interface visual para Kore em `index.js` + `style.css`, um núcleo de análise em Python, interface de linha de comando, relatórios Markdown/JSON/SARIF, pontuação de saúde A–F, arquivo de configuração, ignore file e testes automatizados.
 
 **Integração do catálogo:** o plugin inclui os três arquivos consumidos pelo instalador da Loja de Plugins: `kore.json`, `index.js` e `style.css`. O manifesto declara somente a permissão `ui.inject`. A interface é um analisador local no navegador; não depende do CLI Python para funcionar. A compatibilidade final precisa ser testada no Kore Desktop instalado.
 
@@ -14,9 +14,9 @@ Este repositório contém o manifesto `kore.json`, a interface visual para Kore 
 2. Clique no botão flutuante **Project Doctor** para abrir o painel.
 3. Expanda **Como usar o Project Doctor** para consultar o guia dentro do próprio plugin.
 4. Em **01 / Projeto**, escolha a pasta raiz e clique em **Analisar projeto**.
-5. Consulte **02 / Resumo** para os indicadores e **03 / Achados** para os resultados. Use filtros por gravidade e a busca para encontrar arquivos ou códigos.
+5. Consulte **02 / Resumo** para os indicadores, a pontuação de saúde A–F e **03 / Achados** para os resultados. Use filtros por gravidade e a busca para encontrar arquivos ou códigos.
 6. Em cada achado, leia **Como resolver** e clique em **Copiar prompt para IA**. Cole o prompt em um agente IA do Kore para que ele inspecione o contexto e proponha uma correção. Revise o diff e os testes antes de aceitar.
-7. Exporte em **JSON** ou **Markdown** pelos botões ao lado de Analisar projeto.
+7. Exporte em **JSON**, **SARIF** ou **Markdown** pelos botões ao lado de Analisar projeto.
 
 ## Segurança por padrão
 
@@ -27,10 +27,11 @@ Este repositório contém o manifesto `kore.json`, a interface visual para Kore 
 - Limita a leitura de cada arquivo de código a 1 MB.
 - Grava relatórios em um diretório de saída separado.
 - Omite caminhos absolutos locais dos relatórios para reduzir exposição de nomes de usuário e diretórios.
+- Segredos detectados são mostrados mascarados (4 primeiros + 4 últimos caracteres); o valor original nunca é gravado no relatório.
 
 ## Plugin Kore
 
-No Kore Desktop, abra Preferências → Loja de plugins → Instalar via repositório e informe o endereço deste GitHub. O plugin adiciona o botão Project Doctor à interface. Selecione manualmente uma pasta de projeto e clique em Analisar projeto. Os relatórios podem ser exportados em JSON ou Markdown. Cada achado inclui orientação de correção e um prompt contextualizado, pronto para copiar para um agente de IA do Kore. O agente deve confirmar o contexto antes de editar, propor alterações mínimas e executar testes. Quando uma pasta de workspace contém um projeto aninhado, o scanner identifica a raiz pelos manifests e arquivos de projeto mais próximos, evitando alertas incorretos de README/.gitignore da pasta externa.
+No Kore Desktop, abra Preferências → Loja de plugins → Instalar via repositório e informe o endereço deste GitHub. O plugin adiciona o botão Project Doctor à interface. Selecione manualmente uma pasta de projeto e clique em Analisar projeto. Os relatórios podem ser exportados em JSON, SARIF ou Markdown. Cada achado inclui confiança, orientação de correção e um prompt contextualizado em dez blocos, pronto para copiar para um agente de IA do Kore. O agente deve confirmar o contexto antes de editar, propor alterações mínimas e executar testes. Quando uma pasta de workspace contém um projeto aninhado, o scanner identifica a raiz pelos manifests e arquivos de projeto mais próximos, evitando alertas incorretos de README/.gitignore da pasta externa.
 
 O plugin lê somente arquivos selecionados pelo usuário, não executa código, não envia dados à rede e não grava dentro do projeto analisado. O limite é de 10.000 arquivos, 100 MB de leitura total e 1 MB por arquivo. A análise é heurística e cobre arquivos de código reconhecidos pelo scanner.
 
@@ -70,22 +71,93 @@ Exibe JSON no terminal:
 kore-project-doctor ./meu-projeto --json-only
 ```
 
+Emite também relatório SARIF 2.1.0:
+
+```bash
+kore-project-doctor ./meu-projeto --sarif
+```
+
+Desativa a pontuação de saúde:
+
+```bash
+kore-project-doctor ./meu-projeto --no-score
+```
+
+Usa arquivo de configuração explícito:
+
+```bash
+kore-project-doctor ./meu-projeto --config ./kore-doctor.toml
+```
+
+Sai com erro se houver achados críticos ou altos:
+
+```bash
+kore-project-doctor ./meu-projeto --fail-on high
+```
+
+## Configuração (`kore-doctor.toml`)
+
+Crie um `kore-doctor.toml` na raiz do projeto para ajustar a varredura. Exemplo em `kore-doctor.toml.example`:
+
+```toml
+[scan]
+exclude = ["*.min.js", "dist/**"]
+fail_on = "high"
+
+[report]
+sarif = true
+score = true
+mask_secrets = true
+
+[[suppress]]
+rule = "SEC001"
+location = "*/config.py"
+reason = "chave de teste intencional"
+expires = "2027-06-30"
+```
+
+## Ignore file (`.kore-doctorignore`)
+
+Crie um `.kore-doctorignore` na raiz do projeto para pular arquivos e pastas da varredura. Exemplo em `.kore-doctorignore.example`. O formato é por linha, com suporte a `*`, `?`, `[abc]` e `**`.
+
+## Pontuação de saúde (A–F)
+
+A nota começa em 100 e desconta por gravidade: crítico 35, alto 20, médio 10, baixo 5, info 2. Um achado crítico limita a nota no máximo a 69. Faixas: A 90–100, B 80–89, C 70–79, D 60–69, F 0–59.
+
+## SARIF 2.1.0
+
+O relatório SARIF é compatível com GitHub Code Scanning e outros ingestores. Cada regra vira uma `toolingRule` e cada achado um `result` com nível, localização, confiança e severidade.
+
 ## Verificações incluídas
 
-| Código | Verificação | Gravidade inicial |
-|---|---|---|
-| SEC001 | Possíveis segredos hardcoded | Crítica |
-| SEC002 | Uso de `eval()` | Alta |
-| SEC003 | Padrões de execução de comandos | Alta |
-| SEC004 | Possível SQL por concatenação | Média |
-| BUG001 | TODO/FIXME/HACK/XXX | Baixa |
-| BUG002 | Captura ampla de exceções | Média |
-| QLT001 | Arquivos com mais de 1.000 linhas | Baixa |
-| STR001 | Ausência de README | Baixa |
-| STR002 | Ausência de .gitignore | Baixa |
-| DEP001 | package.json inválido | Média |
+| Código | Verificação | Gravidade inicial | Confiança |
+|---|---|---|---|
+| SEC001 | Possíveis segredos hardcoded | Crítica | Alta |
+| SEC002 | Uso de `eval()` | Alta | Alta |
+| SEC003 | Padrões de execução de comandos | Alta | Alta |
+| SEC004 | Possível SQL por concatenação | Média | Média |
+| BUG001 | TODO/FIXME/HACK/XXX | Baixa | Média |
+| BUG002 | Captura ampla de exceções | Média | Média |
+| QLT001 | Arquivos com mais de 1.000 linhas | Baixa | Baixa |
+| STR001 | Ausência de README | Baixa | Confirmado |
+| STR002 | Ausência de .gitignore | Baixa | Confirmado |
+| DEP001 | package.json inválido | Média | Confirmado |
 
-Os achados são heurísticos e não provam, isoladamente, que exista uma vulnerabilidade ou bug.
+Os achados são heurísticos e não provam, isoladamente, que exista uma vulnerabilidade ou bug. Cada achado inclui um nível de confiança (Confirmado, Alta, Média, Baixa).
+
+## Prompt para agente de IA (dez blocos)
+
+Cada achado gera um prompt estruturado em dez blocos, pronto para copiar para um agente de IA do Kore:
+
+1. **PERSONA** — engenheiro de software sênior, diagnóstico estático e correção segura
+2. **OBJETIVO** — menor alteração possível, compatível com a arquitetura existente
+3. **CONTEXTO** — código, severidade, confiança, arquivo, linha, mensagem e orientação
+4. **EXECUÇÃO** — plano sugerido com passos de correção
+5. **RESTRIÇÕES** — regras obrigatórias de inspeção, sem segredos, sem refatorações não relacionadas
+6. **FORMATO** — resposta em português, começa pela inspeção do contexto
+7. **REGRAS** — somente leitura até confirmar, nenhuma alteração destrutiva sem autorização
+8. **FALLBACK** — relatar falso positivo com evidência se o contexto não sustentar a correção
+9. **BUILD** — placeholders `{{BUILD_COMMAND}}` e `{{TEST_COMMAND}}` para comandos reais do projeto
 
 ## Testes
 
@@ -95,22 +167,14 @@ python -m unittest discover -s tests -v
 node --test tests/plugin.test.cjs
 ```
 
-## Limitações da versão 1.5.3
+## Limitações da versão 2.0.0
 
 - A análise de segurança usa padrões locais, não uma base de CVEs.
 - Não resolve dependências transitivas nem verifica vulnerabilidades online.
 - A detecção de tecnologias e dependências é inicial.
 - Não substitui linters, compiladores, testes, SAST especializado ou revisão profissional.
 - Não aplica correções automáticas: fornece recomendações e prompts para o agente de IA, que deve validar o contexto e obter autorização para ações destrutivas.
-
-## Próximas etapas
-
-- Analisadores específicos por linguagem.
-- Integração opcional com linters instalados localmente.
-- Auditoria de dependências com fontes de vulnerabilidades verificáveis.
-- Métricas de arquitetura e complexidade.
-- Analisadores específicos por linguagem e testes de regressão adicionais.
-- Integração opcional com linters locais e auditoria de dependências com fontes verificáveis.
+- O grafo de dependências é aproximado (baseado em statements de import/require).
 
 ## Licença
 

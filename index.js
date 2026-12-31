@@ -6,15 +6,19 @@
   "use strict";
   const SKIP_DIRS = new Set([".git",".hg",".svn",".venv","venv","env","node_modules","__pycache__",".pytest_cache",".mypy_cache",".ruff_cache","dist","build","target","vendor",".next",".nuxt","coverage","checkpoints"]);
   const SOURCE_EXT = new Set([".py",".js",".jsx",".mjs",".cjs",".ts",".tsx",".java",".kt",".kts",".go",".rs",".cs",".php",".rb",".swift",".c",".h",".cpp",".hpp",".html",".css",".scss",".sh",".ps1",".sql"]);
-  const VERSION = "1.5.3";
+  const VERSION = "2.0.0";
   const MAX_FILE_BYTES = 1000000, MAX_FILES = 10000, MAX_TOTAL_BYTES = 100000000;
   const RULES = [
-    ["SEC001","critical","Possível segredo hardcoded",/(?:api[_-]?key|secret|password|passwd|token|private[_-]?key)\s*[:=]\s*['"][^'"]{8,}['"]/i],
-    ["SEC002","high","Uso de eval()",/\beval\s*\(/],
-    ["SEC003","high","Execução de comando potencialmente insegura",/(?:shell\s*=\s*true|os\.system\s*\()/i],
-    ["SEC004","medium","Possível SQL montado por concatenação",/(?:execute|executemany)\s*\([^)]*(?:\+\s*[A-Za-z_]|\bf['"])/i],
-    ["BUG001","low","Marcador TODO/FIXME/HACK",/\b(?:TODO|FIXME|HACK|XXX)\b/],
-    ["BUG002","medium","Tratamento de exceção excessivamente amplo",/\bexcept\s+(?:Exception|BaseException)\s*:/]
+    ["SEC001","critical","Possível segredo hardcoded","HIGH",/(?:api[_-]?key|secret|password|passwd|token|private[_-]?key)\s*[:=]\s*['"][^'"]{8,}['"]/i],
+    ["SEC002","high","Uso de eval()","HIGH",/\beval\s*\(/],
+    ["SEC003","high","Execução de comando potencialmente insegura","HIGH",/(?:shell\s*=\s*true|os\.system\s*\()/i],
+    ["SEC004","medium","Possível SQL montado por concatenação","MEDIUM",/(?:execute|executemany)\s*\([^)]*(?:\+\s*[A-Za-z_]|\bf['"])/i],
+    ["BUG001","low","Marcador TODO/FIXME/HACK","MEDIUM",/\b(?:TODO|FIXME|HACK|XXX)\b/],
+    ["BUG002","medium","Tratamento de exceção excessivamente amplo","MEDIUM",/\bexcept\s+(?:Exception|BaseException)\s*:/],
+    ["QLT001","low","Arquivo muito extenso","LOW",/.*/],
+    ["STR001","low","README não encontrado","CONFIRMED",/.*/],
+    ["STR002","low",".gitignore não encontrado","CONFIRMED",/.*/],
+    ["DEP001","medium","package.json inválido","CONFIRMED",/.*/]
   ];
   const REMEDIATIONS = {
     SEC001:{title:"Remover segredo do código",advice:"Mova o valor para uma variável de ambiente ou cofre de segredos. Se a credencial já foi compartilhada ou enviada ao Git, revogue-a e gere outra; apagar do arquivo não invalida a credencial antiga.",steps:["Identifique qual credencial é e confirme se é real sem revelar seu valor.","Substitua a constante por leitura de variável de ambiente ou secret manager.","Atualize a configuração de execução e a documentação com um exemplo sem segredo.","Se houve commit ou exposição, oriente a rotação/revogação da credencial."]},
@@ -28,41 +32,9 @@
     STR002:{title:"Adicionar um .gitignore adequado",advice:"Ignore artefatos gerados, caches, ambientes virtuais, arquivos locais e segredos, mas preserve código-fonte, manifests e lockfiles necessários ao projeto.",steps:["Detecte linguagens, frameworks e ferramentas usados no repositório.","Adicione padrões de build, cache, ambiente local e arquivos de segredo.","Mantenha lockfiles e arquivos de configuração de exemplo versionados.","Confira git status para garantir que arquivos necessários não foram ocultados."]},
     DEP001:{title:"Corrigir o manifesto package.json",advice:"Corrija a sintaxe JSON preservando scripts, dependências, versões e metadados existentes. Não atualize dependências como parte dessa correção, a menos que seja necessário e autorizado.",steps:["Leia o arquivo completo e localize o erro de sintaxe ou codificação.","Faça a menor correção possível preservando todos os campos e versões.","Valide com um parser JSON e com o gerenciador de pacotes do projeto.","Rode os testes e informe exatamente o que foi alterado."]}
   };
-  function buildAgentPrompt(finding, remediation) {
-    const r=remediation || REMEDIATIONS[finding.code] || {title:"Investigar o achado",advice:"Inspecione o contexto antes de propor alterações.",steps:["Confirme se o achado é real.","Explique o risco e proponha a menor correção segura.","Adicione testes e valide a mudança."]};
-    return [
-      "Atue como engenheiro de software sênior neste projeto Kore.",
-      "Investigue e corrija o achado abaixo com uma alteração mínima, segura e compatível com a arquitetura existente.",
-      "",
-      "ACHADO: "+finding.code+" — "+finding.title,
-      "GRAVIDADE: "+finding.severity,
-      "ARQUIVO: "+finding.file,
-      "LINHA APROXIMADA: "+(finding.line || "não informada"),
-      "DESCRIÇÃO DO SCANNER: "+finding.message,
-      "ORIENTAÇÃO: "+r.advice,
-      "",
-      "PLANO SUGERIDO:",
-      ...r.steps.map((step,index)=>(index+1)+". "+step),
-      "",
-      "REGRAS OBRIGATÓRIAS:",
-      "- Abra o arquivo e leia o contexto ao redor antes de editar; o achado é heurístico e pode ser falso positivo.",
-      "- Não invente APIs, dependências, requisitos ou arquivos. Siga os padrões já usados no projeto.",
-      "- Não faça refatorações não relacionadas nem altere comportamento público sem justificativa.",
-      "- Não revele, copie para logs ou inclua em sua resposta valores de segredos ou credenciais.",
-      "- Se a correção exigir decisão de produto, migração, remoção de dados ou ação destrutiva, explique e peça autorização antes.",
-      "- Implemente a correção somente se o achado for confirmado; se for falso positivo, explique a evidência e não altere o código.",
-      "- Crie ou atualize testes que reproduzam o problema e cubram a correção.",
-      "- Execute os testes e verificações relevantes disponíveis no projeto. Não diga que passou se não executou.",
-      "- Ao terminar, informe causa, arquivos alterados, solução aplicada, testes executados e limitações.",
-      "",
-      "Comece pela inspeção do contexto. Depois apresente um plano curto e execute a correção segura."
-    ].join("\n");
-  }
-  function enrichFinding(finding) {
-    const remediation=REMEDIATIONS[finding.code] || {title:"Investigar o achado",advice:"Confirme o contexto antes de alterar o projeto.",steps:["Inspecione o trecho e confirme se o padrão representa um problema real.","Implemente a menor correção compatível com a arquitetura.","Adicione testes e valide a mudança."]};
-    return {...finding,remediation:{title:remediation.title,advice:remediation.advice,steps:remediation.steps},agentPrompt:buildAgentPrompt(finding,remediation)};
-  }
-  const ORDER = {critical:0,high:1,medium:2,low:3};
+  const ORDER = {critical:0,high:1,medium:2,low:3,info:4};
+  const CONF_LABEL = {CONFIRMED:"Confirmado",HIGH:"Alta",MEDIUM:"Média",LOW:"Baixa"};
+  const PENALTIES = {critical:35,high:20,medium:10,low:5,info:2};
   const pathOf = f => String(f.webkitRelativePath || f.name || "").replace(/\\/g,"/");
   const ignored = path => path.split("/").some(part => SKIP_DIRS.has(part));
   const PROJECT_MARKERS = new Map([
@@ -99,6 +71,85 @@
       && /\bsleep\s*\(/.test(after);
   }
 
+  function computeScore(findings) {
+    let score = 100;
+    const deductions = {critical:0,high:0,medium:0,low:0,info:0};
+    let hasCritical = false;
+    for (const f of findings) {
+      const sev = f.severity;
+      const p = PENALTIES[sev];
+      if (p === undefined) continue;
+      deductions[sev] = (deductions[sev]||0) + p;
+      score -= p;
+      if (sev === "critical") hasCritical = true;
+    }
+    let cap = false;
+    if (hasCritical && score > 69) { score = 69; cap = true; }
+    let grade = "F";
+    if (score >= 90) grade = "A";
+    else if (score >= 80) grade = "B";
+    else if (score >= 70) grade = "C";
+    else if (score >= 60) grade = "D";
+    return {score: Math.max(0, score), grade, deductions, criticalCapApplied: cap};
+  }
+
+  function buildAgentPrompt(finding, remediation) {
+    const r = remediation || REMEDIATIONS[finding.code] || {title:"Investigar o achado",advice:"Inspecione o contexto antes de propor alterações.",steps:["Confirme se o achado é real.","Explique o risco e proponha a menor correção segura.","Adicione testes e valide a mudança."]};
+    // Estrutura em dez blocos (Prompt Architect): PERSONA, OBJETIVO, CONTEXTO,
+    // EXECUÇÃO, RESTRIÇÕES, FORMATO, REGRAS, FALLBACK + placeholders de build.
+    return [
+      "## PERSONA",
+      "engenheiro de software sênior neste projeto Kore, especialista em diagnóstico estático e correção segura.",
+      "",
+      "## OBJETIVO",
+      "Corrigir o achado abaixo com a menor alteração possível, compatível com a arquitetura existente, sem efeitos colaterais.",
+      "",
+      "## CONTEXTO",
+      "ACHADO: "+finding.code+" — "+finding.title,
+      "GRAVIDADE: "+finding.severity,
+      "CONFIANÇA: "+(CONF_LABEL[finding.confidence]||finding.confidence),
+      "ARQUIVO: "+finding.file,
+      "LINHA APROXIMADA: "+(finding.line || "não informada"),
+      "DESCRIÇÃO DO SCANNER: "+finding.message,
+      "ORIENTAÇÃO: "+r.advice,
+      "",
+      "## EXECUÇÃO",
+      "PLANO SUGERIDO:",
+      ...r.steps.map((step,index)=>(index+1)+". "+step),
+      "",
+      "## RESTRIÇÕES",
+      "- Abra o arquivo e leia o contexto ao redor antes de editar; o achado é heurístico e pode ser falso positivo.",
+      "- Não invente APIs, dependências, requisitos ou arquivos. Siga os padrões já usados no projeto.",
+      "- Não faça refatorações não relacionadas nem altere comportamento público sem justificativa.",
+      "- Não revele, copie para logs ou inclua em sua resposta valores de segredos ou credenciais.",
+      "- Se a correção exigir decisão de produto, migração, remoção de dados ou ação destrutiva, explique e peça autorização antes.",
+      "- Implemente a correção somente se o achado for confirmado; se for falso positivo, explique a evidência e não altere o código.",
+      "- Crie ou atualize testes que reproduzam o problema e cubram a correção.",
+      "- Execute os testes e verificações relevantes disponíveis no projeto. Não diga que passou se não executou.",
+      "- Ao terminar, informe causa, arquivos alterados, solução aplicada, testes executados e limitações.",
+      "",
+      "## FORMATO",
+      "Resposta em português. Comece pela inspeção do contexto. Depois apresente um plano curto e execute a correção segura.",
+      "",
+      "## REGRAS",
+      "- Somente leitura até confirmar o achado.",
+      "- Nenhuma alteração destrutiva sem autorização explícita.",
+      "- Preserve a assinatura pública de funções e classes afetadas.",
+      "",
+      "## FALLBACK",
+      "Se o contexto não sustentar a correção, relate o achado como falso positivo com a evidência coletada e não altere o código.",
+      "",
+      "## BUILD",
+      "Use {{BUILD_COMMAND}} para compilar e {{TEST_COMMAND}} para testar após a correção. Substitua os placeholders pelos comandos reais do projeto.",
+      ""
+    ].join("\n");
+  }
+
+  function enrichFinding(finding) {
+    const remediation=REMEDIATIONS[finding.code] || {title:"Investigar o achado",advice:"Confirme o contexto antes de alterar o projeto.",steps:["Inspecione o trecho e confirme se o padrão representa um problema real.","Implemente a menor correção compatível com a arquitetura.","Adicione testes e valide a mudança."]};
+    return {...finding,remediation:{title:remediation.title,advice:remediation.advice,steps:remediation.steps},agentPrompt:buildAgentPrompt(finding,remediation)};
+  }
+
   function scanFiles(inputFiles) {
     const files = Array.from(inputFiles || []);
     if (files.length > MAX_FILES) throw new Error("Limite de 10.000 arquivos por análise excedido.");
@@ -129,22 +180,37 @@
       if (typeof content !== "string") { skippedUnreadable++; continue; }
       const path = pathOf(file), lines = content.split(/\r?\n/);
       lines.forEach((line,index) => {
-        for (const [code,severity,title,pattern] of RULES) {
+        for (const [code,severity,title,confidence,pattern] of RULES) {
           if (code === "BUG002" && isIntentionalRetryCatch(lines,index)) continue;
-          if (pattern.test(line)) findings.push({code,severity,title,file:path,line:index+1,message:"Padrão suspeito encontrado. Revise o contexto; isto não confirma uma vulnerabilidade."});
+          if (code === "QLT001") continue;
+          if (code === "STR001" || code === "STR002") continue;
+          if (code === "DEP001") continue;
+          if (pattern.test(line)) {
+            let message = "Padrão suspeito encontrado. Revise o contexto; isto não confirma uma vulnerabilidade.";
+            if (code === "SEC001") {
+              const m = line.match(/['"]([^'"]{8,})['"]/);
+              if (m) {
+                const secret = m[1];
+                const masked = secret.length <= 10 ? "***" : secret.slice(0,4)+"…"+secret.slice(-4);
+                message = `Valor mascarado: ${masked}. Revise o contexto; isto não confirma uma vulnerabilidade.`;
+              }
+            }
+            findings.push({code,severity,title,confidence,file:path,line:index+1,message});
+          }
         }
       });
-      if (lines.length > 1000) findings.push({code:"QLT001",severity:"low",title:"Arquivo muito extenso",file:path,line:null,message:"Arquivo com "+lines.length+" linhas; avalie dividi-lo em módulos."});
+      if (lines.length > 1000) findings.push({code:"QLT001",severity:"low",title:"Arquivo muito extenso",confidence:"LOW",file:path,line:null,message:"Arquivo com "+lines.length+" linhas; avalie dividi-lo em módulos."});
     }
     if (!rootNames.has("readme.md") && !rootNames.has("readme") && !rootNames.has("readme.txt"))
-      findings.push({code:"STR001",severity:"low",title:"README não encontrado",file:"README.md",line:null,message:"Adicione documentação inicial com propósito, instalação e uso."});
+      findings.push({code:"STR001",severity:"low",title:"README não encontrado",confidence:"CONFIRMED",file:"README.md",line:null,message:"Adicione documentação inicial com propósito, instalação e uso."});
     if (!rootNames.has(".gitignore"))
-      findings.push({code:"STR002",severity:"low",title:".gitignore não encontrado",file:".gitignore",line:null,message:"Considere ignorar ambientes virtuais, dependências e builds."});
+      findings.push({code:"STR002",severity:"low",title:".gitignore não encontrado",confidence:"CONFIRMED",file:".gitignore",line:null,message:"Considere ignorar ambientes virtuais, dependências e builds."});
     for (let i=0;i<findings.length;i++) findings[i]=enrichFinding(findings[i]);
     findings.sort((a,b)=>(ORDER[a.severity]-ORDER[b.severity]) || a.file.localeCompare(b.file) || ((a.line||0)-(b.line||0)));
-    const severity = {critical:0,high:0,medium:0,low:0};
+    const severity = {critical:0,high:0,medium:0,low:0,info:0};
     findings.forEach(item => severity[item.severity]++);
-    return {product:"Kore Project Doctor",version:VERSION,generatedAt:new Date().toISOString(),summary:{sourceFiles,findings:findings.length,severity,skippedLarge,skippedUnreadable},languages,findings};
+    const score = computeScore(findings);
+    return {product:"Kore Project Doctor",version:VERSION,generatedAt:new Date().toISOString(),summary:{sourceFiles,findings:findings.length,severity,skippedLarge,skippedUnreadable,score},languages,findings};
   }
 
   function markdownReport(report) {
@@ -156,17 +222,69 @@
       "- Médios: "+report.summary.severity.medium,
       "- Baixos: "+report.summary.severity.low,
       "- Arquivos grandes ignorados: "+report.summary.skippedLarge,
-      "- Arquivos não lidos: "+report.summary.skippedUnreadable,"","## Achados",""];
+      "- Arquivos não lidos: "+report.summary.skippedUnreadable];
+    const s = report.summary.score;
+    if (s) {
+      out.push("- Pontuação de saúde: **"+s.score+" / 100**");
+      out.push("- Grau: **"+s.grade+"**");
+      if (s.criticalCapApplied) out.push("- (Nota limitada a 69 por presença de achado crítico)");
+    }
+    out.push("","## Achados","");
     if (!report.findings.length) out.push("Nenhum padrão coberto foi encontrado.");
     for (const f of report.findings) {
-      out.push("### ["+f.severity.toUpperCase()+"] "+f.code+" — "+f.title,"","- Arquivo: "+f.file+(f.line?", linha "+f.line:""),"- "+f.message,"","**Como resolver:** "+(f.remediation?f.remediation.advice:"Confirme o contexto antes de alterar o projeto."));
+      out.push("### ["+f.severity.toUpperCase()+"] "+f.code+" — "+f.title,"","- Arquivo: "+f.file+(f.line?", linha "+f.line:""),"- Confiança: "+(CONF_LABEL[f.confidence]||f.confidence),"- "+f.message,"","**Como resolver:** "+(f.remediation?f.remediation.advice:"Confirme o contexto antes de alterar o projeto."));
       if(f.agentPrompt)out.push("","**Prompt para o agente de IA do Kore:**","","~~~text",f.agentPrompt,"~~~");
       out.push("");
     }
     out.push("> Esta ferramenta não substitui testes, linters, SAST especializado ou revisão profissional.");
     return out.join("\n");
   }
-  globalThis.KoreProjectDoctorCore = Object.freeze({scanFiles,markdownReport,buildAgentPrompt,enrichFinding,detectProjectRoot});
+
+  function sarifReport(report) {
+    const runs = [{
+      tool: {
+        driver: {
+          name: report.product,
+          version: report.version,
+          informationUri: "https://github.com/fatalitylabs/Kore-Project-Doctor",
+          rules: []
+        }
+      },
+      results: report.findings.map(f => {
+        const level = {critical:"error",high:"error",medium:"warning",low:"note",info:"note"}[f.severity] || "note";
+        return {
+          ruleId: f.code,
+          level,
+          message: {text: "["+f.confidence+"] "+f.message},
+          locations: [{
+            physicalLocation: {
+              artifactLocation: {uri: f.file},
+              region: {startLine: f.line || 1, startColumn: 1}
+            }
+          }],
+          properties: {confidence: f.confidence, severity: f.severity, title: f.title}
+        };
+      }),
+      properties: {
+        project: "projeto",
+        sourceFiles: report.summary.sourceFiles,
+        findingsTotal: report.summary.findings,
+        findingsBySeverity: report.summary.severity,
+        generatedAt: report.generatedAt
+      }
+    }];
+    // dedupe rules
+    const seen = new Set();
+    runs[0].tool.driver.rules = report.findings.reduce((acc, f) => {
+      if (seen.has(f.code)) return acc;
+      seen.add(f.code);
+      acc.push({id: f.code, name: f.code.toLowerCase(), shortDescription: {text: f.title}, fullDescription: {text: f.title + ". Achado heurístico, exige revisão humana."}, help: {text: "Revise o contexto antes de alterar."}, defaultConfiguration: {level: {critical:"error",high:"error",medium:"warning",low:"note",info:"note"}[f.severity] || "note"}});
+      return acc;
+    }, []);
+    return {$schema: "https://raw.githubusercontent.com/oasis-tcs/sarif-schema/2.1.0-rc.2/draft-schema/sarif-2.1.0-rc.2-2.json", version: "2.1.0", runs: [runs[0]]};
+  }
+
+  globalThis.KoreProjectDoctorCore = Object.freeze({scanFiles,markdownReport,sarifReport,buildAgentPrompt,enrichFinding,detectProjectRoot,computeScore});
   if (typeof document === "undefined") return;
   const el=(tag,cls,text)=>{const n=document.createElement(tag);if(cls)n.className=cls;if(text!==undefined)n.textContent=text;return n;};
 
@@ -201,10 +319,10 @@
     const guideItems=[
       ["01","Selecionar o projeto","Clique em “Escolher pasta do projeto” e selecione a pasta raiz do projeto. O Kore pedirá acesso aos arquivos escolhidos; a leitura acontece nesta sessão."],
       ["02","Executar o diagnóstico","Clique em “Analisar projeto”. Aguarde o status mudar para “Análise concluída”. A ferramenta lê arquivos de código reconhecidos, sem executar o projeto ou alterar seus arquivos."],
-      ["03","Entender os indicadores","No bloco “02 / Resumo”, veja quantos arquivos foram lidos, quantos achados foram encontrados e a distribuição por gravidade. Crítico/alto merece prioridade; médio/baixo indica revisão e manutenção."],
-      ["04","Localizar um problema","Em “03 / Achados”, use os filtros Todos, Críticos, Altos, Médios e Baixos. Use a busca para localizar código, título ou caminho do arquivo. Abra o cartão para ler a localização e a explicação."],
+      ["03","Entender os indicadores","No bloco “02 / Resumo”, veja quantos arquivos foram lidos, quantos achados foram encontrados, a distribuição por gravidade e a pontuação de saúde A–F. Crítico/alto merece prioridade; médio/baixo indica revisão e manutenção."],
+      ["04","Localizar um problema","Em “03 / Achados”, use os filtros Todos, Críticos, Altos, Médios e Baixos. Use a busca para localizar código, título ou caminho do arquivo. Abra o cartão para ler a localização e a confiança do achado."],
       ["05","Pedir a correção ao agente IA","Dentro de cada achado, leia “Como resolver” e as etapas sugeridas. Clique em “Copiar prompt para IA”, abra um agente de IA do Kore, cole o prompt e envie. O agente deve inspecionar o contexto, confirmar o problema, propor a menor correção e executar testes. Revise a alteração antes de aceitá-la."],
-      ["06","Exportar e compartilhar o relatório","Use “JSON” para dados estruturados ou “Markdown” para um relatório legível. Os botões ficam ao lado de “Analisar projeto” e só ficam ativos após uma análise concluída."]
+      ["06","Exportar e compartilhar o relatório","Use “JSON”, “SARIF” ou “Markdown” para dados estruturados. Os botões ficam ao lado de “Analisar projeto” e só ficam ativos após uma análise concluída."]
     ];
     for(const [number,title,description] of guideItems){
       const step=el("article","kpd-guide-step");
@@ -212,7 +330,7 @@
       const copy=step.lastChild;copy.append(el("strong","",title),el("p","",description));
       guideSteps.append(step);
     }
-    const guideNote=el("p","kpd-guide-note","Privacidade e limites: análise local e somente leitura; sem rede, execução de código ou gravação no projeto. Limites atuais: 10.000 arquivos, 100 MB no total e 1 MB por arquivo. Os padrões são heurísticos: um achado não prova, sozinho, que exista uma falha.");
+    const guideNote=el("p","kpd-guide-note","Privacidade e limites: análise local e somente leitura; sem rede, execução de código ou gravação no projeto. Limites atuais: 10.000 arquivos, 100 MB no total e 1 MB por arquivo. Os padrões são heurísticos: um achado não prova, sozinho, que exista uma falha. Segredos detectados são mostrados mascarados; o valor original nunca é gravado.");
     guideBody.append(guideLead,guideSteps,guideNote);guide.append(guideSummary,guideBody);
 
     const projectLabel=el("div","kpd-section-heading");
@@ -229,14 +347,15 @@
     dropDescription.setAttribute("style","display:block!important;max-width:390px!important;color:#b5c1d8!important;font-size:10px!important;font-weight:500!important;line-height:1.6!important;white-space:normal!important");
     dropCopy.append(dropTitle,dropDescription);
     const dropMeta=el("span","kpd-drop-meta","ESCOLHER PASTA  →");
-    dropMeta.setAttribute("style","display:block!important;flex:0 0 auto!important;max-width:135px!important;padding:8px 10px!important;border:1px solid rgba(166,181,255,.3)!important;border-radius:10px!important;background:rgba(112,132,225,.17)!important;color:#d4dcff!important;font-size:9px!important;font-weight:800!important;line-height:1.4!important;text-align:center!important;letter-spacing:.035em!important;overflow-wrap:anywhere!important");
+    dropMeta.setAttribute("style","display:block!important;flex:0 0 auto!important;max-width:135px!important;padding:8px 10px!important;border:1px solid rgba(166,181,255,.3)!important;border-radius:10px!important;background:rgba(112,132,225,.17)!important;color:#d4dcff!important;font-size:9px!important;font-weight:800!important;line-height:1.4!important;text-align:center!important;overflow-wrap:anywhere!important");
     drop.append(picker,dropIcon,dropCopy,dropMeta);
     const controls=el("div","kpd-controls");
     const scan=el("button","kpd-primary","Analisar projeto");scan.type="button";scan.disabled=true;
     const exportJson=el("button","kpd-secondary","JSON ↓");exportJson.type="button";exportJson.disabled=true;exportJson.setAttribute("aria-label","Exportar relatório JSON");
+    const exportSarif=el("button","kpd-secondary","SARIF ↓");exportSarif.type="button";exportSarif.disabled=true;exportSarif.setAttribute("aria-label","Exportar relatório SARIF");
     const exportMd=el("button","kpd-secondary","Markdown ↓");exportMd.type="button";exportMd.disabled=true;exportMd.setAttribute("aria-label","Exportar relatório Markdown");
     const reset=el("button","kpd-reset","↺ Resetar análise");reset.type="button";reset.disabled=true;reset.setAttribute("aria-label","Limpar análise e selecionar outro projeto");
-    controls.append(scan,exportJson,exportMd,reset);
+    controls.append(scan,exportJson,exportSarif,exportMd,reset);
     const status=el("div","kpd-status");status.setAttribute("role","status");status.append(el("span","kpd-status-dot"),el("span","","Aguardando seleção de projeto."));
     const summaryHeading=el("div","kpd-section-heading kpd-summary-heading");
     summaryHeading.append(el("span","","02 / RESUMO"),el("small","","Indicadores da última análise"));
@@ -251,8 +370,7 @@
     const content=el("div","kpd-content");
     content.setAttribute("aria-label","Conteúdo do diagnóstico");
     content.append(intro,guide,projectLabel,drop,controls,status,summaryHeading,summary,findingsHeading,findingsTools,results,footer);
-    panel.append(header,content);
-    root.append(launcher,panel);document.body.append(root);
+    panel.append(header,content);root.append(launcher,panel);document.body.append(root);
     let selected=[],lastReport=null,activeFilter="all";
     const filterDefs=[["all","Todos"],["critical","Críticos"],["high","Altos"],["medium","Médios"],["low","Baixos"]];
     const filterButtons=new Map();
@@ -291,19 +409,27 @@
     }
     function renderSummary(){
       summary.replaceChildren();
-      const s=lastReport.summary,stats=[
+      const s=lastReport.summary;
+      const score = s.score;
+      const stats=[
         ["Arquivos de código",s.sourceFiles,"files"],
         ["Achados",s.findings,"findings"],
         ["Críticos + altos",s.severity.critical+s.severity.high,"risk"],
         ["Médios + baixos",s.severity.medium+s.severity.low,"other"]
       ];
       for(const [label,value,type] of stats){const card=el("div","kpd-stat kpd-stat-"+type);card.append(el("span","kpd-stat-label",label),el("strong","",String(value)));if(type==="risk")card.append(el("small","",value?"Requer revisão prioritária":"Nenhum risco alto encontrado"));summary.append(card);}
+      if (score) {
+        const card=el("div","kpd-stat kpd-stat-score");
+        card.append(el("span","kpd-stat-label","Pontuação de saúde"),el("strong","",score.score+" / 100"));
+        card.append(el("small","",score.grade + (score.criticalCapApplied ? " — limitado por achado crítico" : "")));
+        summary.append(card);
+      }
     }
     launcher.addEventListener("click",()=>{panel.hidden=!panel.hidden;});
     close.addEventListener("click",()=>{panel.hidden=true;});
     drop.addEventListener("keydown",event=>{if(event.key==="Enter"||event.key===" "){event.preventDefault();picker.click();}});
     picker.addEventListener("change",()=>{
-      selected=Array.from(picker.files||[]);lastReport=null;scan.disabled=selected.length===0;exportJson.disabled=exportMd.disabled=true;reset.disabled=selected.length===0;
+      selected=Array.from(picker.files||[]);lastReport=null;scan.disabled=selected.length===0;exportJson.disabled=exportMd.disabled=exportSarif.disabled=true;reset.disabled=selected.length===0;
       summary.replaceChildren();results.replaceChildren();search.value="";activeFilter="all";
       for(const [key,node] of filterButtons){node.classList.toggle("is-active",key==="all");node.setAttribute("aria-pressed",key==="all"?"true":"false");}
       const folder=selected.length?pathOf(selected[0]).split("/")[0]:"";
@@ -330,19 +456,18 @@
             if(bytes>MAX_TOTAL_BYTES)throw new Error("Limite de 100 MB de leitura por análise excedido.");
             try{content=await file.text();}catch(_error){content=null;}
           }
-          // Preserve metadata for non-source files so root README/.gitignore checks work.
           prepared.push({name:file.name,webkitRelativePath:file.webkitRelativePath,size:file.size,__kpdText:content});
         }
         lastReport=scanFiles(prepared);renderSummary();renderFindings();
         setStatus("Análise concluída · "+lastReport.summary.findings+" achados para revisão.","success");
-        exportJson.disabled=exportMd.disabled=false;reset.disabled=false;
+        exportJson.disabled=exportMd.disabled=exportSarif.disabled=false;reset.disabled=false;
       }catch(error){lastReport=null;setStatus("Não foi possível concluir: "+(error&&error.message?error.message:"erro inesperado"),"error");}
       finally{scan.disabled=selected.length===0;scan.textContent="Analisar novamente";}
     });
     reset.addEventListener("click",()=>{
       selected=[];lastReport=null;activeFilter="all";picker.value="";search.value="";
       scan.disabled=true;scan.textContent="Analisar projeto";
-      exportJson.disabled=true;exportMd.disabled=true;reset.disabled=true;
+      exportJson.disabled=true;exportMd.disabled=true;exportSarif.disabled=true;reset.disabled=true;
       drop.classList.remove("has-files");dropMeta.textContent="Clique para procurar uma pasta";
       summary.replaceChildren();results.replaceChildren();
       for(const [key,node] of filterButtons){node.classList.toggle("is-active",key==="all");node.setAttribute("aria-pressed",key==="all"?"true":"false");}
@@ -350,6 +475,7 @@
       setStatus("Análise limpa. Selecione uma nova pasta para começar novamente.","success");
     });
     exportJson.addEventListener("click",()=>{if(lastReport)download("kore-project-doctor-report.json",JSON.stringify(lastReport,null,2),"application/json");});
+    exportSarif.addEventListener("click",()=>{if(lastReport)download("kore-project-doctor-report.sarif",JSON.stringify(sarifReport(lastReport),null,2),"application/sarif+json");});
     exportMd.addEventListener("click",()=>{if(lastReport)download("kore-project-doctor-report.md",markdownReport(lastReport),"text/markdown;charset=utf-8");});
     globalThis.__kpdEscapeHandler=event=>{if(event.key==="Escape"&&!panel.hidden)panel.hidden=true;};
     document.addEventListener("keydown",globalThis.__kpdEscapeHandler);

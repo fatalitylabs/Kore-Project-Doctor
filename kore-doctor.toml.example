@@ -1,0 +1,28 @@
+# kore-doctor.toml — configuração do Kore Project Doctor
+# Copie para kore-doctor.toml na raiz do projeto e ajuste conforme necessário.
+
+[scan]
+# Padrões de arquivos/pastas a ignorar na varredura (estilo .kore-doctorignore).
+exclude = ["*.min.js", "dist/**", "build/**", "*.lock"]
+
+# Severidade mínima que faz o CLI sair com código 2 (--fail-on).
+# Valores: critical, high, medium, low, info. Padrão: high.
+fail_on = "high"
+
+[report]
+# Emitir também relatório SARIF 2.1.0 (compatível GitHub Code Scanning).
+sarif = true
+
+# Calcular pontuação de saúde A–F.
+score = true
+
+# Mascarar valores de segredo nos achados (4 primeiros + 4 últimos).
+mask_secrets = true
+
+# Supressões de achados conhecidos (aceite de risco com motivo e expiração).
+# Exemplo abaixo comentado:
+# [[suppress]]
+# rule = "SEC001"
+# location = "*/config.py"
+# reason = "chave de teste intencional, ambiente de desenvolvimento"
+# expires = "2027-06-30"

@@ -125,7 +125,7 @@ test("reports language counts and stable severity buckets", () => {
   assert.equal(report.summary.sourceFiles, 2);
   assert.equal(report.languages.py, 1);
   assert.equal(report.languages.ts, 1);
-  assert.deepEqual(report.summary.severity, {critical:0,high:0,medium:0,low:0});
+  assert.deepEqual(report.summary.severity, {critical:0,high:0,medium:0,low:0,info:0});
 });
 
 
@@ -204,7 +204,7 @@ test("reports the same release version as the plugin manifest", () => {
   const manifest = require("../kore.json");
   const report = core.scanFiles([file("demo/app.js", "const ok = true;")]);
   assert.equal(report.version, manifest.version);
-  assert.equal(manifest.version, "1.5.3");
+  assert.equal(manifest.version, "2.0.0");
 });
 
 

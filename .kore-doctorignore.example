@@ -1,0 +1,41 @@
+# .kore-doctorignore — padrões ignorados pelo Kore Project Doctor
+# Uma regra por linha. Formato simplificado (estilo gitignore):
+#   # comentário
+#   linha em branco é ignorada
+#   / no final = pasta (tudo sob esse nome)
+#   / no meio ou início = ancorado à raiz
+#   sem / = casa com nome de arquivo ou qualquer segmento
+#   * = dentro de um segmento | ? = um caractere | [abc] = um do conjunto | ** = atravessa pastas
+#   negação (!) não é suportada
+
+# Dependências e gerenciadores de pacote
+node_modules/
+vendor/
+*.lock
+
+# Build e saída
+dist/
+build/
+out/
+.next/
+.nuxt/
+
+# Ambientes e caches
+.venv/
+venv/
+env/
+__pycache__/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage/
+
+# Versionamento
+.git/
+.hg/
+.svn/
+
+# Checkpoints e arquivos gerados
+checkpoints/
+*.min.js
+*.map

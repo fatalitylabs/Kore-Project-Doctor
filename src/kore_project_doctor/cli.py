@@ -6,6 +6,7 @@ import json
 import sys
 from pathlib import Path
 
+from .config import DoctorConfig, load_config
 from .report import write_reports
 from .scanner import scan_project
 
@@ -32,11 +33,71 @@ def main() -> int:
         action="store_true",
         help="Exibe o diagnóstico JSON no terminal",
     )
+    parser.add_argument(
+        "--config",
+        "-c",
+        default=None,
+        help="Caminho para o arquivo kore-doctor.toml (padrão: procura na raiz do projeto)",
+    )
+    parser.add_argument(
+        "--sarif",
+        action="store_true",
+        default=None,
+        help="Emite também relatório SARIF 2.1.0",
+    )
+    parser.add_argument(
+        "--no-score",
+        action="store_true",
+        default=False,
+        help="Desativa a pontuação de saúde A–F",
+    )
+    parser.add_argument(
+        "--fail-on",
+        default=None,
+        help="Sai com código 2 se houver achados nesta severidade ou acima (critical, high, medium, low, info)",
+    )
+    parser.add_argument(
+        "--no-mask",
+        action="store_true",
+        default=False,
+        help="Desativa o mascaramento de valores de segredo nos achados",
+    )
+
     args = parser.parse_args()
 
     try:
         project = Path(args.project).expanduser().resolve()
-        result = scan_project(project)
+
+        config: DoctorConfig | None = None
+        if args.config:
+            config_path = Path(args.config).expanduser().resolve()
+            if config_path.is_file():
+                config = load_config(project)  # base defaults
+                # sobrescreve com o arquivo explícito
+                import tomllib
+
+                with config_path.open("rb") as fh:
+                    data = tomllib.load(fh)
+                # reconstrói com dados do arquivo
+                from .config import load_config_str
+
+                # ler o arquivo como texto e usar load_config_str
+                text = config_path.read_text(encoding="utf-8")
+                config = load_config_str(text)
+        else:
+            config = load_config(project)
+
+        # Sobrescritas por CLI
+        if args.sarif is not None:
+            config.sarif = args.sarif
+        if args.no_score:
+            config.score = False
+        if args.fail_on is not None:
+            config.fail_on = args.fail_on
+        if args.no_mask:
+            config.mask_secrets = False
+
+        result = scan_project(project, config)
 
         if args.json_only:
             print(json.dumps(result, ensure_ascii=False, indent=2))
@@ -45,11 +106,34 @@ def main() -> int:
         output_dir = args.output or (
             project.parent / f"{project.name}-kore-doctor-reports"
         )
-        json_path, markdown_path = write_reports(result, output_dir)
+        json_path, markdown_path, sarif_path = write_reports(result, output_dir, config)
 
         print(f"Diagnóstico concluído: {result['summary']['findings_total']} achado(s).")
         print(f"Relatório Markdown: {markdown_path}")
         print(f"Relatório JSON: {json_path}")
+        if sarif_path:
+            print(f"Relatório SARIF: {sarif_path}")
+        if result.get("score"):
+            print(f"Pontuação de saúde: {result['score']['score']} / 100 — Grau {result['score']['grade']}")
+
+        # Fail-on threshold
+        fail_on = config.fail_on
+        summary = result["summary"]
+        findings_by_severity = summary.get("findings_by_severity", {})
+        order = {"critical": 0, "high": 1, "medium": 2, "low": 3, "info": 4}
+        fail_level = order.get(fail_on, 4)
+        triggered = False
+        for sev, level in order.items():
+            if level <= fail_level and findings_by_severity.get(sev, 0) > 0:
+                triggered = True
+                break
+        if triggered:
+            print(
+                f"Falha no limiar --fail-on={fail_on}: achados em {fail_on} ou acima detectados.",
+                file=sys.stderr,
+            )
+            return 2
+
         return 0
 
     except (OSError, ValueError) as exc:
