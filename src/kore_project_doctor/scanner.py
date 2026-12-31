@@ -7,11 +7,12 @@ from collections import Counter
 from pathlib import Path
 from typing import Any
 
+from .ast_python import analyze_python_ast, python_metrics
 from .config import DoctorConfig, load_config
 from .ignore import IgnoreSet
 from .scoring import compute_score, ProjectScore
 
-VERSION = "2.0.0"
+VERSION = "2.1.0"
 MAX_FILE_BYTES = 1_000_000
 MAX_FILES = 10_000
 MAX_TOTAL_BYTES = 100_000_000
@@ -217,6 +218,12 @@ def scan_project(
     total_read_bytes = 0
     unreadable = 0
     skipped_ignored = 0
+    py_metrics: dict[str, int] = {
+        "functions": 0,
+        "classes": 0,
+        "imports": 0,
+        "max_function_lines": 0,
+    }
 
     # Conta arquivos pulados por ignore para cobertura
     for path in base.rglob("*"):
@@ -279,6 +286,28 @@ def scan_project(
                             confidence,
                         )
                     )
+
+        # Análise AST para Python (detecta padrões que regex linha a linha perde)
+        if suffix == ".py":
+            ast_findings = analyze_python_ast(content, relative)
+            for af in ast_findings:
+                findings.append(
+                    _finding(
+                        af["code"],
+                        af["severity"],
+                        af["title"],
+                        af["message"],
+                        af["file"],
+                        af["line"],
+                        af["confidence"],
+                    )
+                )
+            m = python_metrics(content, relative)
+            py_metrics["functions"] += m["functions"]
+            py_metrics["classes"] += m["classes"]
+            py_metrics["imports"] += m["imports"]
+            if m["max_function_lines"] > py_metrics["max_function_lines"]:
+                py_metrics["max_function_lines"] = m["max_function_lines"]
 
         if len(lines) > 1_000:
             findings.append(
@@ -370,6 +399,31 @@ def scan_project(
         except OSError:
             pass
 
+    # Lockfiles: contagem de dependências travadas (sem rede, só leitura local)
+    lockfiles = {
+        "package-lock.json": "npm",
+        "poetry.lock": "poetry",
+        "Pipfile.lock": "pipenv",
+        "Cargo.lock": "cargo",
+        "go.sum": "go",
+        "Gemfile.lock": "bundler",
+    }
+    for lock_name, label in lockfiles.items():
+        lock_path = base / lock_name
+        if lock_path.is_file() and not lock_path.is_symlink():
+            try:
+                content = lock_path.read_text(encoding="utf-8", errors="replace")
+                # Contagem heurística: linhas que iniciam dependência no lockfile
+                count = 0
+                for line in content.splitlines():
+                    stripped = line.strip()
+                    if stripped and not stripped.startswith(("#", "{", "}", "[", "]")):
+                        if '=' in stripped or stripped.startswith('"') or stripped.startswith("'"):
+                            count += 1
+                dependency_counts[f"{lock_name} ({label})"] = count
+            except OSError:
+                pass
+
     # Grafo de dependências e criticidade (CodeMap)
     graph = _build_dependency_graph(files, base)
     dependents = _criticality(files, base, graph)
@@ -402,6 +456,7 @@ def scan_project(
             "dependency_counts": dependency_counts,
             "findings_total": len(findings),
             "findings_by_severity": dict(severity_counts),
+            "python_metrics": py_metrics,
         },
         "findings": findings,
         "score": score.as_dict() if score else None,

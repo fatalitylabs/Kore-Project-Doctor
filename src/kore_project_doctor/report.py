@@ -52,6 +52,20 @@ def render_markdown(result: dict[str, Any]) -> str:
         if score.get("critical_cap_applied"):
             lines.append("- (Nota limitada a 69 por presença de achado crítico)")
 
+    py_metrics = result.get("python_metrics") or {}
+    if any(py_metrics.values()):
+        lines.extend(
+            [
+                "",
+                "### Métricas Python (AST)",
+                "",
+                f"- Funções: {py_metrics.get('functions', 0)}",
+                f"- Classes: {py_metrics.get('classes', 0)}",
+                f"- Importações: {py_metrics.get('imports', 0)}",
+                f"- Maior função (linhas): {py_metrics.get('max_function_lines', 0)}",
+            ]
+        )
+
     lines.extend(["", "### Por gravidade", ""])
 
     for level in ("critical", "high", "medium", "low", "info"):

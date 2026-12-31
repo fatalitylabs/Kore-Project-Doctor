@@ -204,7 +204,7 @@ test("reports the same release version as the plugin manifest", () => {
   const manifest = require("../kore.json");
   const report = core.scanFiles([file("demo/app.js", "const ok = true;")]);
   assert.equal(report.version, manifest.version);
-  assert.equal(manifest.version, "2.0.0");
+  assert.equal(manifest.version, "2.1.0");
 });
 
 
