@@ -30,7 +30,7 @@ def _is_dangerous_call(node: ast.Call, func_names: set[str]) -> bool:
 
 def _has_shell_true(keywords: list[ast.keyword]) -> bool:
     for kw in keywords:
-        if kw.arg == "shell" and isinstance(kw.value, ast.Constant) and kw.value is True:
+        if kw.arg == "shell" and isinstance(kw.value, ast.Constant) and kw.value.value is True:
             return True
     return False
 
@@ -250,7 +250,7 @@ def analyze_python_ast(source: str, relative: str) -> list[dict[str, Any]]:
             # debug = True em arquivos de configuração/settings
             for target in node.targets:
                 if isinstance(target, ast.Name) and target.id.lower() == "debug":
-                    if isinstance(node.value, ast.Constant) and node.value is True:
+                    if isinstance(node.value, ast.Constant) and node.value.value is True:
                         self.findings.append(
                             {
                                 "code": "CFG001",
@@ -323,6 +323,23 @@ def analyze_python_ast(source: str, relative: str) -> list[dict[str, Any]]:
 
     visitor = Visitor()
     visitor.visit(tree)
+    # Verifica imports não utilizados no escopo do módulo (não dentro de funções/classes)
+    imported_module = visitor._imported_names.get("module", [])
+    used_module = visitor._used_names.get("module", set())
+    for name in imported_module:
+        base = name.split(".")[0]
+        if base not in used_module:
+            visitor.findings.append(
+                {
+                    "code": "QLT002",
+                    "severity": "low",
+                    "title": "Import não utilizado",
+                    "message": f"Import '{name}' não é usado no módulo.",
+                    "file": relative,
+                    "line": 1,
+                    "confidence": "MEDIUM",
+                }
+            )
     findings.extend(visitor.findings)
     return findings
 

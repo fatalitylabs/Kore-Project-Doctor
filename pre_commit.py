@@ -36,7 +36,9 @@ def main() -> int:
         )
         return 1
 
-    print(f"Kore Project Doctor pre-commit: OK ({result['summary']['findings_total']} achado(s), nenhum crítico/alto).")
+    print(
+        f"Kore Project Doctor pre-commit: OK ({result['summary']['findings_total']} achado(s), nenhum crítico/alto)."
+    )
     return 0
 
 

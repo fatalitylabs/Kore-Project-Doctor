@@ -4,7 +4,7 @@ Diagnóstico estático e somente leitura para projetos de software. Identifica s
 
 ## Versão 2.0.0
 
-Este repositório contém o manifesto `kore.json`, a interface visual para Kore em `index.js` + `style.css`, um núcleo de análise em Python, interface de linha de comando, relatórios Markdown/JSON/SARIF, pontuação de saúde A–F, arquivo de configuração, ignore file e testes automatizados.
+Este repositório contém o manifesto `kore.json`, a interface visual para Kore em `index.js` + `style.css`, um núcleo de análise em Python, interface de linha de comando, relatórios Markdown/JSON/SARIF, pontuação de saúde A–F, arquivo de configuração, ignore file, histórico de análises, servidor MCP, integração com linters locais e testes automatizados.
 
 **Integração do catálogo:** o plugin inclui os três arquivos consumidos pelo instalador da Loja de Plugins: `kore.json`, `index.js` e `style.css`. O manifesto declara somente a permissão `ui.inject`. A interface é um analisador local no navegador; não depende do CLI Python para funcionar. A compatibilidade final precisa ser testada no Kore Desktop instalado.
 
@@ -31,7 +31,7 @@ Este repositório contém o manifesto `kore.json`, a interface visual para Kore 
 
 ## Plugin Kore
 
-No Kore Desktop, abra Preferências → Loja de plugins → Instalar via repositório e informe o endereço deste GitHub. O plugin adiciona o botão Project Doctor à interface. Selecione manualmente uma pasta de projeto e clique em Analisar projeto. Os relatórios podem ser exportados em JSON, SARIF ou Markdown. Cada achado inclui confiança, orientação de correção e um prompt contextualizado em dez blocos, pronto para copiar para um agente de IA do Kore. O agente deve confirmar o contexto antes de editar, propor alterações mínimas e executar testes. Quando uma pasta de workspace contém um projeto aninhado, o scanner identifica a raiz pelos manifests e arquivos de projeto mais próximos, evitando alertas incorretos de README/.gitignore da pasta externa.
+No Kore Desktop, abra Preferências → Loja de plugins → Instalar via repositório e informe o endereço deste GitHub. O plugin adiciona o botão Project Doctor à interface. Selecione manualmente uma pasta de projeto e clique em Analisar projeto. Os relatórios podem ser exportados em JSON, SARIF ou Markdown. Cada achado inclui confiança, orientação de correção e um prompt contextualizado, pronto para copiar para um agente de IA do Kore. O agente deve confirmar o contexto antes de editar, propor alterações mínimas e executar testes. Quando uma pasta de workspace contém um projeto aninhado, o scanner identifica a raiz pelos manifests e arquivos de projeto mais próximos, evitando alertas incorretos de README/.gitignore da pasta externa.
 
 O plugin lê somente arquivos selecionados pelo usuário, não executa código, não envia dados à rede e não grava dentro do projeto analisado. O limite é de 10.000 arquivos, 100 MB de leitura total e 1 MB por arquivo. A análise é heurística e cobre arquivos de código reconhecidos pelo scanner.
 
@@ -95,6 +95,24 @@ Sai com erro se houver achados críticos ou altos:
 kore-project-doctor ./meu-projeto --fail-on high
 ```
 
+Executa linters locais detectados (ruff, eslint, tsc, golangci-lint, mypy, bandit):
+
+```bash
+kore-project-doctor ./meu-projeto --linters
+```
+
+Salva o histórico de análises em banco SQLite (baseline de achados novos/corrigidos/persistentes):
+
+```bash
+kore-project-doctor ./meu-projeto --history ~/.kore-doctor-history.sqlite
+```
+
+Inicia o servidor MCP stdio para o agente de IA do Kore:
+
+```bash
+kore-project-doctor --mcp
+```
+
 ## Configuração (`kore-doctor.toml`)
 
 Crie um `kore-doctor.toml` na raiz do projeto para ajustar a varredura. Exemplo em `kore-doctor.toml.example`:
@@ -132,6 +150,7 @@ Para arquivos `.py`, o scanner usa a árvore sintática (AST, stdlib `ast`) sem 
 - `subprocess` com `shell=True`
 - Comandos de shell montados por concatenação ou f-string
 - SQL com `f-string`, `.format()` ou concatenação
+- `DEBUG = True` ativado
 - Imports não utilizados em funções e classes
 - Segredos por entropia (strings aleatórias longas)
 - Métricas: funções, classes, imports, maior função, complexidade ciclomática máxima, funções acima do limite (CC > 10)
@@ -147,11 +166,14 @@ Para arquivos `.js`, `.jsx`, `.ts` e `.tsx`, o scanner detecta:
 - Complexidade ciclomática aproximada (acima de 10 gera achado)
 - Imports ES6 possivelmente não utilizados
 
+## Regras específicas por linguagem
+
+- **Java:** `Runtime.getRuntime().exec()` e `ProcessBuilder`
+- **Go:** `exec.Command()`
+
 ## Histórico de análises (SQLite)
 
-Use `--history <caminho-para-banco.sqlite>` para salvar cada execução em um banco
-SQLite local (fora do projeto analisado). Permite comparar runs anteriores e
-identificar achados novos, corrigidos e persistentes entre versões.
+Use `--history <caminho-para-banco.sqlite>` para salvar cada execução em um banco SQLite local (fora do projeto analisado). Permite comparar runs anteriores e identificar achados novos, corrigidos e persistentes entre versões.
 
 ```bash
 kore-project-doctor ./meu-projeto --history ~/.kore-doctor-history.sqlite
@@ -159,8 +181,7 @@ kore-project-doctor ./meu-projeto --history ~/.kore-doctor-history.sqlite
 
 ## Linters locais
 
-Use `--linters` para executar linters locais detectados no PATH como motores
-opcionais de validação (sem instalar nada):
+Use `--linters` para executar linters locais detectados no PATH como motores opcionais de validação (sem instalar nada):
 
 - Python: `ruff`, `mypy`, `bandit`
 - JavaScript/TypeScript: `eslint`, `tsc`
@@ -172,8 +193,7 @@ kore-project-doctor ./meu-projeto --linters
 
 ## Servidor MCP para o agente do Kore
 
-Use `--mcp` para iniciar o servidor MCP stdio, expondo duas ferramentas só de
-leitura ao agente de IA do Kore:
+Use `--mcp` para iniciar o servidor MCP stdio, expondo duas ferramentas só de leitura ao agente de IA do Kore:
 
 - `escanear_projeto(pasta)` — diagnóstico estático com nota, resumo e achados mascarados
 - `checar_trecho(texto, nome_arquivo?)` — revisão de trecho antes de ser escrito
@@ -184,8 +204,7 @@ kore-project-doctor --mcp
 
 ## Pre-commit hook
 
-Copie `pre_commit.py` para `.git/hooks/pre-commit` para barrar commits com
-achados críticos ou altos:
+Copie `pre_commit.py` para `.git/hooks/pre-commit` para barrar commits com achados críticos ou altos:
 
 ```bash
 cp pre_commit.py .git/hooks/pre-commit
@@ -214,7 +233,7 @@ O relatório SARIF é compatível com GitHub Code Scanning e outros ingestores. 
 | BUG001 | TODO/FIXME/HACK/XXX | Baixa | Média | Regex |
 | BUG002 | Captura ampla de exceções | Média | Média | Regex |
 | QLT001 | Arquivos com mais de 1.000 linhas | Baixa | Baixa | Regex |
-| QLT002 | Import não utilizado | Baixa | Média | AST (Python) |
+| QLT002 | Import não utilizado | Baixa | Média | AST (Python/JS) |
 | JAVA001 | `Runtime.exec` / `ProcessBuilder` (Java) | Alta | Média | Regex |
 | GO001 | `exec.Command` (Go) | Alta | Média | Regex |
 | CFG001 | Modo debug ativado | Média | Média | AST (Python) |
@@ -254,6 +273,7 @@ node --test tests/plugin.test.cjs
 - Não substitui linters, compiladores, testes, SAST especializado ou revisão profissional.
 - Não aplica correções automáticas: fornece recomendações e prompts para o agente de IA, que deve validar o contexto e obter autorização para ações destrutivas.
 - O grafo de dependências é aproximado (baseado em statements de import/require).
+- A complexidade ciclomática para JS/TS/Java/Go é aproximada (regex).
 
 ## Licença
 
