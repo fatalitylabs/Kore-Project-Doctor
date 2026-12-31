@@ -61,10 +61,27 @@ PATTERNS = (
         "MEDIUM",
         r"\bexcept\s+(?:Exception|BaseException)\s*:",
     ),
+    (
+        "JAVA001",
+        "high",
+        "Execução de comando potencialmente insegura (Java)",
+        "MEDIUM",
+        r"\b(Runtime\.getRuntime\(\)\.exec|ProcessBuilder)\s*\(",
+    ),
+    (
+        "GO001",
+        "high",
+        "Execução de comando potencialmente insegura (Go)",
+        "MEDIUM",
+        r"\bexec\.Command\s*\(",
+    ),
     ("QLT001", "low", "Arquivo muito extenso", "LOW", r".*"),
+    ("QLT002", "low", "Import não utilizado", "MEDIUM", r".*"),
     ("STR001", "low", "README não encontrado", "CONFIRMED", r".*"),
     ("STR002", "low", ".gitignore não encontrado", "CONFIRMED", r".*"),
     ("DEP001", "medium", "package.json inválido", "CONFIRMED", r".*"),
+    # SEC009 é tratado pelo AST (entropia); pattern placeholder para não quebrar o loop de regex
+    ("SEC009", "medium", "Possível segredo por entropia", "LOW", r"(?!)"),
 )
 
 MANIFESTS = {
@@ -223,6 +240,8 @@ def scan_project(
         "classes": 0,
         "imports": 0,
         "max_function_lines": 0,
+        "max_cyclomatic_complexity": 0,
+        "functions_above_complexity_threshold": 0,
     }
 
     # Conta arquivos pulados por ignore para cobertura
@@ -266,8 +285,8 @@ def scan_project(
             for code, severity, title, confidence, pattern in PATTERNS:
                 if code == "QLT001":
                     continue  # tratado após a leitura das linhas
-                if code in ("STR001", "STR002", "DEP001"):
-                    continue  # tratados após a varredura de arquivos
+                if code in ("STR001", "STR002", "DEP001", "QLT002", "SEC009"):
+                    continue  # tratados após a varredura de arquivos ou pelo AST
                 if re.search(pattern, line):
                     message = "Padrão suspeito encontrado. Revise o contexto; isto não confirma uma vulnerabilidade."
                     if code == "SEC001" and config.mask_secrets:
@@ -308,6 +327,11 @@ def scan_project(
             py_metrics["imports"] += m["imports"]
             if m["max_function_lines"] > py_metrics["max_function_lines"]:
                 py_metrics["max_function_lines"] = m["max_function_lines"]
+            if m["max_cyclomatic_complexity"] > py_metrics["max_cyclomatic_complexity"]:
+                py_metrics["max_cyclomatic_complexity"] = m["max_cyclomatic_complexity"]
+            py_metrics["functions_above_complexity_threshold"] += m[
+                "functions_above_complexity_threshold"
+            ]
 
         if len(lines) > 1_000:
             findings.append(

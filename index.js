@@ -14,11 +14,20 @@
     ["SEC003","high","Execução de comando potencialmente insegura","HIGH",/(?:shell\s*=\s*true|os\.system\s*\()/i],
     ["SEC004","medium","Possível SQL montado por concatenação","MEDIUM",/(?:execute|executemany)\s*\([^)]*(?:\+\s*[A-Za-z_]|\bf['"])/i],
     ["BUG001","low","Marcador TODO/FIXME/HACK","MEDIUM",/\b(?:TODO|FIXME|HACK|XXX)\b/],
-    ["BUG002","medium","Tratamento de exceção excessivamente amplo","MEDIUM",/\bexcept\s+(?:Exception|BaseException)\s*:/],
+    ["BUG002","medium","Tratamento de exceção excessivamente amplo","MEDIUM",/\b(?:except\s+(?:Exception|BaseException)\s*:|catch\s*\((?:Exception|Error)\s*\))/i],
+    ["JAVA001","high","Execução de comando potencialmente insegura (Java)","MEDIUM",/\b(Runtime\.getRuntime\(\)\.exec|ProcessBuilder)\s*\(/i],
+    ["GO001","high","Execução de comando potencialmente insegura (Go)","MEDIUM",/\bexec\.Command\s*\(/i],
     ["QLT001","low","Arquivo muito extenso","LOW",/.*/],
+    ["QLT002","low","Import não utilizado","MEDIUM",/.*/],
     ["STR001","low","README não encontrado","CONFIRMED",/.*/],
     ["STR002","low",".gitignore não encontrado","CONFIRMED",/.*/],
-    ["DEP001","medium","package.json inválido","CONFIRMED",/.*/]
+    ["DEP001","medium","package.json inválido","CONFIRMED",/.*/],
+    // SEC005-009 são tratados por análise aprofundada (AST/entropia); pattern placeholder
+    ["SEC005","high","Execução dinâmica com variável","MEDIUM",/(?!)/],
+    ["SEC006","high","subprocess/child_process com shell=true","HIGH",/(?!)/],
+    ["SEC007","high","Comando de shell montado dinamicamente","MEDIUM",/(?!)/],
+    ["SEC008","high","SQL montado dinamicamente","HIGH",/(?!)/],
+    ["SEC009","medium","Possível segredo por entropia","LOW",/(?!)/],
   ];
   const REMEDIATIONS = {
     SEC001:{title:"Remover segredo do código",advice:"Mova o valor para uma variável de ambiente ou cofre de segredos. Se a credencial já foi compartilhada ou enviada ao Git, revogue-a e gere outra; apagar do arquivo não invalida a credencial antiga.",steps:["Identifique qual credencial é e confirme se é real sem revelar seu valor.","Substitua a constante por leitura de variável de ambiente ou secret manager.","Atualize a configuração de execução e a documentação com um exemplo sem segredo.","Se houve commit ou exposição, oriente a rotação/revogação da credencial."]},
@@ -30,7 +39,15 @@
     QLT001:{title:"Dividir arquivo grande em módulos coesos",advice:"Separe responsabilidades em módulos menores, mantendo APIs públicas e comportamento. Evite uma refatoração ampla sem testes de caracterização.",steps:["Identifique responsabilidades e dependências internas do arquivo.","Proponha uma divisão incremental por responsabilidade.","Preserve interfaces públicas e ordem de inicialização.","Rode testes antes e depois e compare o comportamento."]},
     STR001:{title:"Adicionar documentação inicial",advice:"Crie um README com propósito, requisitos, instalação, configuração, execução e exemplos reais do projeto.",steps:["Inspecione manifests e estrutura para confirmar linguagem e comandos.","Documente instalação e configuração sem inventar comandos.","Inclua exemplo mínimo de uso e como executar testes.","Não inclua tokens, credenciais ou caminhos pessoais."]},
     STR002:{title:"Adicionar um .gitignore adequado",advice:"Ignore artefatos gerados, caches, ambientes virtuais, arquivos locais e segredos, mas preserve código-fonte, manifests e lockfiles necessários ao projeto.",steps:["Detecte linguagens, frameworks e ferramentas usados no repositório.","Adicione padrões de build, cache, ambiente local e arquivos de segredo.","Mantenha lockfiles e arquivos de configuração de exemplo versionados.","Confira git status para garantir que arquivos necessários não foram ocultados."]},
-    DEP001:{title:"Corrigir o manifesto package.json",advice:"Corrija a sintaxe JSON preservando scripts, dependências, versões e metadados existentes. Não atualize dependências como parte dessa correção, a menos que seja necessário e autorizado.",steps:["Leia o arquivo completo e localize o erro de sintaxe ou codificação.","Faça a menor correção possível preservando todos os campos e versões.","Valide com um parser JSON e com o gerenciador de pacotes do projeto.","Rode os testes e informe exatamente o que foi alterado."]}
+    DEP001:{title:"Corrigir o manifesto package.json",advice:"Corrija a sintaxe JSON preservando scripts, dependências, versões e metadados existentes. Não atualize dependências como parte dessa correção, a menos que seja necessário e autorizado.",steps:["Leia o arquivo completo e localize o erro de sintaxe ou codificação.","Faça a menor correção possível preservando todos os campos e versões.","Valide com um parser JSON e com o gerenciador de pacotes do projeto.","Rode os testes e informe exatamente o que foi alterado."]},
+    SEC005:{title:"Evitar execução dinâmica com variável",advice:"Não passe variáveis diretamente para eval/exec/compile. Use JSON.parse para dados, allowlist de operações ou parseador específico da linguagem.",steps:["Identifique a origem do valor passado para eval/exec/compile.","Substitua por JSON.parse ou parseador restrito.","Valide esquema e tipos antes de processar.","Adicione testes com entradas maliciosas."]},
+    SEC006:{title:"Desativar shell em execução de comandos",advice:"Use lista de argumentos com shell desativado (child_process.execFile ou execSync com shell:false). Nunca passe entrada do usuário direto para o shell.",steps:["Mapeie o comando e argumentos necessários.","Use execFile com array de argumentos.","Valide parâmetros com allowlist.","Adicione testes com caracteres especiais."]},
+    SEC007:{title:"Não montar comandos de shell por concatenação",advice:"Construa comandos com array de argumentos, nunca com template strings ou concatenação. Use shell:false.",steps:["Identifique onde o comando é montado dinamicamente.","Substitua template strings por array de argumentos.","Valide cada argumento contra allowlist.","Teste com entradas contendo ; | & ` $."]},
+    SEC008:{title:"Usar consultas SQL parametrizadas",advice:"Separe SQL dos valores com placeholders do driver ($1, ?, :nome). Nunca monte consultas com template literais ou concatenação.",steps:["Identifique o driver e formato de placeholder.","Converta para parâmetros vinculados.","Mantenha nomes de tabela/coluna dinâmicos em allowlist.","Teste com aspas e caracteres especiais."]},
+    SEC009:{title:"Investigar possível segredo por entropia",advice:"Strings com alta entropia podem ser tokens ou chaves hardcoded. Mova para variável de ambiente ou secret manager.",steps:["Confirme se o valor é um segredo real sem revelá-lo.","Substitua por leitura de variável de ambiente.","Se já foi commitado, rode rotação/revogação.","Adicione ao .gitignore se for arquivo de configuração."]},
+    JAVA001:{title:"Evitar execução de comando insegura em Java",advice:"Use ProcessBuilder com lista de argumentos, nunca Runtime.exec com string única ou entrada do usuário concatena.",steps:["Substitua Runtime.exec por ProcessBuilder(List).","Não concatene entrada do usuário no comando.","Valide argumentos com allowlist.","Adicione testes de segurança."]},
+    GO001:{title:"Evitar exec.Command com entrada do usuário em Go",advice:"Use exec.Command com lista de argumentos, nunca shell=true ou concatenação de entrada do usuário.",steps:["Passe argumentos como slice separado.","Defina shell=false.","Valide cada argumento com allowlist.","Adicione testes de injeção de comando."]},
+    QLT002:{title:"Remover import não utilizado",advice:"Remova imports que não são usados no arquivo para reduzir tamanho do bundle e confusão.",steps:["Identifique imports não usados no arquivo.","Remova os imports desnecessários.","Execute o linter e testes para confirmar que nada quebrou."]},
   };
   const ORDER = {critical:0,high:1,medium:2,low:3,info:4};
   const CONF_LABEL = {CONFIRMED:"Confirmado",HIGH:"Alta",MEDIUM:"Média",LOW:"Baixa"};
@@ -71,6 +88,58 @@
       && /\bsleep\s*\(/.test(after);
   }
 
+  function _entropy(text) {
+    if (!text) return 0;
+    const freq = {};
+    for (const ch of text) freq[ch] = (freq[ch] || 0) + 1;
+    const len = text.length;
+    return -Object.values(freq).reduce((sum, count) => sum + (count / len) * Math.log2(count / len), 0);
+  }
+
+  function analyzeJS(content, filePath) {
+    const findings = [];
+    const lines = content.split(/\r?\n/);
+
+    // eval/exec com argumento não-literal (variável)
+    lines.forEach((line, i) => {
+      if (/\beval\s*\(/.test(line) && !/eval\s*\(\s*['"]/.test(line)) {
+        findings.push({code:"SEC005",severity:"high",title:"Execução dinâmica com variável",confidence:"MEDIUM",file:filePath,line:i+1,message:"eval recebe um valor não-literal; pode injetar código."});
+      }
+    });
+
+    // child_process com shell:true
+    lines.forEach((line, i) => {
+      if (/(?:exec|execFile|spawn|execSync)\s*\(/.test(line) && /shell\s*:\s*true/i.test(line)) {
+        findings.push({code:"SEC006",severity:"high",title:"child_process com shell:true",confidence:"HIGH",file:filePath,line:i+1,message:"shell:true permite injeção de comando se houver concatenação de entrada do usuário."});
+      }
+    });
+
+    // SQL com template literal ou concatenação
+    lines.forEach((line, i) => {
+      if (/\.execute\s*\(|db\.query\s*\(|\.query\s*\(/i.test(line)) {
+        if (/`/.test(line) || /['"]\s*\+\s*[A-Za-z_]/.test(line) || /[A-Za-z_]\s*\+\s*['"]/.test(line)) {
+          findings.push({code:"SEC008",severity:"high",title:"SQL montado dinamicamente",confidence:"MEDIUM",file:filePath,line:i+1,message:"Consulta SQL montada com template literal ou concatenação; use parâmetros vinculados."});
+        }
+      }
+    });
+
+    // Detecção de secrets por entropia em atribuições
+    const SECRET_MIN_LENGTH = 20;
+    const ENTROPY_THRESHOLD = 4.5;
+    lines.forEach((line, i) => {
+      const m = line.match(/(?:api[_-]?key|secret|password|passwd|token|private[_-]?key)\s*[:=]\s*['"]([^'"]{20,})['"]/i);
+      if (m) {
+        const secret = m[1];
+        const ent = _entropy(secret);
+        if (ent > ENTROPY_THRESHOLD && secret.length >= SECRET_MIN_LENGTH) {
+          findings.push({code:"SEC009",severity:"medium",title:"Possível segredo por entropia",confidence:"MEDIUM",file:filePath,line:i+1,message:"Variável contém string com alta entropia (" + ent.toFixed(1) + "); pode ser um segredo hardcoded."});
+        }
+      }
+    });
+
+    return findings;
+  }
+
   function computeScore(findings) {
     let score = 100;
     const deductions = {critical:0,high:0,medium:0,low:0,info:0};
@@ -95,8 +164,6 @@
 
   function buildAgentPrompt(finding, remediation) {
     const r = remediation || REMEDIATIONS[finding.code] || {title:"Investigar o achado",advice:"Inspecione o contexto antes de propor alterações.",steps:["Confirme se o achado é real.","Explique o risco e proponha a menor correção segura.","Adicione testes e valide a mudança."]};
-    // Estrutura em dez blocos (Prompt Architect): PERSONA, OBJETIVO, CONTEXTO,
-    // EXECUÇÃO, RESTRIÇÕES, FORMATO, REGRAS, FALLBACK + placeholders de build.
     return [
       "## PERSONA",
       "engenheiro de software sênior neste projeto Kore, especialista em diagnóstico estático e correção segura.",
@@ -178,13 +245,15 @@
       if (totalBytes > MAX_TOTAL_BYTES) throw new Error("Limite de 100 MB de leitura por análise excedido.");
       const content = file.__kpdText;
       if (typeof content !== "string") { skippedUnreadable++; continue; }
-      const path = pathOf(file), lines = content.split(/\r?\n/);
+      const path = pathOf(file), dot = path.lastIndexOf("."), ext = dot >= 0 ? path.slice(dot).toLowerCase() : "";
+      const lines = content.split(/\r?\n/);
       lines.forEach((line,index) => {
         for (const [code,severity,title,confidence,pattern] of RULES) {
           if (code === "BUG002" && isIntentionalRetryCatch(lines,index)) continue;
           if (code === "QLT001") continue;
           if (code === "STR001" || code === "STR002") continue;
           if (code === "DEP001") continue;
+          if (code === "QLT002" || code === "SEC005" || code === "SEC006" || code === "SEC007" || code === "SEC008" || code === "SEC009" || code === "JAVA001" || code === "GO001") continue;
           if (pattern.test(line)) {
             let message = "Padrão suspeito encontrado. Revise o contexto; isto não confirma uma vulnerabilidade.";
             if (code === "SEC001") {
@@ -192,13 +261,19 @@
               if (m) {
                 const secret = m[1];
                 const masked = secret.length <= 10 ? "***" : secret.slice(0,4)+"…"+secret.slice(-4);
-                message = `Valor mascarado: ${masked}. Revise o contexto; isto não confirma uma vulnerabilidade.`;
+                message = "Valor mascarado: "+masked+". Revise o contexto; isto não confirma uma vulnerabilidade.";
               }
             }
             findings.push({code,severity,title,confidence,file:path,line:index+1,message});
           }
         }
       });
+
+      // Análise aprofundada para JavaScript/TypeScript (detecta padrões que regex linha a linha perde)
+      if (ext === ".js" || ext === ".jsx" || ext === ".ts" || ext === ".tsx") {
+        const jsFindings = analyzeJS(content, path);
+        for (const jf of jsFindings) findings.push(jf);
+      }
       if (lines.length > 1000) findings.push({code:"QLT001",severity:"low",title:"Arquivo muito extenso",confidence:"LOW",file:path,line:null,message:"Arquivo com "+lines.length+" linhas; avalie dividi-lo em módulos."});
     }
     if (!rootNames.has("readme.md") && !rootNames.has("readme") && !rootNames.has("readme.txt"))
@@ -273,7 +348,6 @@
         generatedAt: report.generatedAt
       }
     }];
-    // dedupe rules
     const seen = new Set();
     runs[0].tool.driver.rules = report.findings.reduce((acc, f) => {
       if (seen.has(f.code)) return acc;

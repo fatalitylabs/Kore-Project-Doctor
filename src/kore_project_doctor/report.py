@@ -63,6 +63,8 @@ def render_markdown(result: dict[str, Any]) -> str:
                 f"- Classes: {py_metrics.get('classes', 0)}",
                 f"- Importações: {py_metrics.get('imports', 0)}",
                 f"- Maior função (linhas): {py_metrics.get('max_function_lines', 0)}",
+                f"- Complexidade ciclomática máxima: {py_metrics.get('max_cyclomatic_complexity', 0)}",
+                f"- Funções acima do limite (CC > 10): {py_metrics.get('functions_above_complexity_threshold', 0)}",
             ]
         )
 

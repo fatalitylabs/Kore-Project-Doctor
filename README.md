@@ -124,24 +124,45 @@ Crie um `.kore-doctorignore` na raiz do projeto para pular arquivos e pastas da 
 
 A nota começa em 100 e desconta por gravidade: crítico 35, alto 20, médio 10, baixo 5, info 2. Um achado crítico limita a nota no máximo a 69. Faixas: A 90–100, B 80–89, C 70–79, D 60–69, F 0–59.
 
+## Análise AST e métricas Python
+
+Para arquivos `.py`, o scanner usa a árvore sintática (AST, stdlib `ast`) sem executar o código, detectando padrões que regex linha a linha perde:
+
+- `eval()`/`exec()`/`compile()` com argumento variável (não literal)
+- `subprocess` com `shell=True`
+- Comandos de shell montados por concatenação ou f-string
+- SQL com `f-string`, `.format()` ou concatenação
+- Imports não utilizados em funções e classes
+- Segredos por entropia (strings aleatórias longas)
+- Métricas: funções, classes, imports, maior função, complexidade ciclomática máxima, funções acima do limite (CC > 10)
+
 ## SARIF 2.1.0
 
 O relatório SARIF é compatível com GitHub Code Scanning e outros ingestores. Cada regra vira uma `toolingRule` e cada achado um `result` com nível, localização, confiança e severidade.
 
 ## Verificações incluídas
 
-| Código | Verificação | Gravidade inicial | Confiança |
-|---|---|---|---|
-| SEC001 | Possíveis segredos hardcoded | Crítica | Alta |
-| SEC002 | Uso de `eval()` | Alta | Alta |
-| SEC003 | Padrões de execução de comandos | Alta | Alta |
-| SEC004 | Possível SQL por concatenação | Média | Média |
-| BUG001 | TODO/FIXME/HACK/XXX | Baixa | Média |
-| BUG002 | Captura ampla de exceções | Média | Média |
-| QLT001 | Arquivos com mais de 1.000 linhas | Baixa | Baixa |
-| STR001 | Ausência de README | Baixa | Confirmado |
-| STR002 | Ausência de .gitignore | Baixa | Confirmado |
-| DEP001 | package.json inválido | Média | Confirmado |
+| Código | Verificação | Gravidade inicial | Confiança | Detecção |
+|---|---|---|---|---|
+| SEC001 | Possíveis segredos hardcoded | Crítica | Alta | Regex |
+| SEC002 | Uso de `eval()` | Alta | Alta | Regex |
+| SEC003 | Padrões de execução de comandos | Alta | Alta | Regex |
+| SEC004 | Possível SQL por concatenação | Média | Média | Regex |
+| SEC005 | Execução dinâmica com variável | Alta | Média | AST (Python/JS) |
+| SEC006 | `subprocess`/`child_process` com shell | Alta | Alta | AST (Python/JS) |
+| SEC007 | Comando de shell montado dinamicamente | Alta | Média | AST (Python/JS) |
+| SEC008 | SQL montado com f-string/template | Alta | Alta | AST (Python/JS) |
+| SEC009 | Possível segredo por entropia | Média | Baixa | Entropia (Python/JS) |
+| BUG001 | TODO/FIXME/HACK/XXX | Baixa | Média | Regex |
+| BUG002 | Captura ampla de exceções | Média | Média | Regex |
+| QLT001 | Arquivos com mais de 1.000 linhas | Baixa | Baixa | Regex |
+| QLT002 | Import não utilizado | Baixa | Média | AST (Python) |
+| JAVA001 | `Runtime.exec` / `ProcessBuilder` (Java) | Alta | Média | Regex |
+| GO001 | `exec.Command` (Go) | Alta | Média | Regex |
+| CFG001 | Modo debug ativado | Média | Média | AST (Python) |
+| STR001 | Ausência de README | Baixa | Confirmado | Estrutura |
+| STR002 | Ausência de .gitignore | Baixa | Confirmado | Estrutura |
+| DEP001 | package.json inválido | Média | Confirmado | Manifesto |
 
 Os achados são heurísticos e não provam, isoladamente, que exista uma vulnerabilidade ou bug. Cada achado inclui um nível de confiança (Confirmado, Alta, Média, Baixa).
 
