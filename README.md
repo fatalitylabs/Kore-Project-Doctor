@@ -217,6 +217,53 @@ Para pular uma vez: `git commit --no-verify`.
 
 O relatório SARIF é compatível com GitHub Code Scanning e outros ingestores. Cada regra vira uma `toolingRule` e cada achado um `result` com nível, localização, confiança e severidade.
 
+### Exemplo de saída SARIF
+
+```json
+{
+  "version": "2.1.0",
+  "runs": [
+    {
+      "tool": {
+        "driver": {
+          "name": "Kore Project Doctor",
+          "version": "2.0.0",
+          "informationUri": "https://github.com/fatalitylabs/Kore-Project-Doctor",
+          "rules": [
+            {
+              "id": "SEC001",
+              "name": "hardcoded-secret",
+              "shortDescription": { "text": "Possível segredo hardcoded" },
+              "fullDescription": { "text": "Possível segredo hardcoded. Achado heurístico, exige revisão humana." },
+              "help": { "text": "Mova o valor para variável de ambiente ou cofre de segredos." }
+            }
+          ]
+        }
+      },
+      "results": [
+        {
+          "ruleId": "SEC001",
+          "level": "error",
+          "message": { "text": "[HIGH] Valor mascarado: s3cr…90z. Revise o contexto; isto não confirma uma vulnerabilidade." },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": { "uri": "src/config.py" },
+                "region": { "startLine": 5, "startColumn": 1 }
+              }
+            }
+          ],
+          "properties": {
+            "confidence": "HIGH",
+            "severity": "critical",
+            "title": "Possível segredo hardcoded"
+          }
+        }
+      ]
+    }
+  ]
+}
+
 ## Verificações incluídas
 
 | Código | Verificação | Gravidade inicial | Confiança | Detecção |
@@ -274,6 +321,11 @@ node --test tests/plugin.test.cjs
 - Não aplica correções automáticas: fornece recomendações e prompts para o agente de IA, que deve validar o contexto e obter autorização para ações destrutivas.
 - O grafo de dependências é aproximado (baseado em statements de import/require).
 - A complexidade ciclomática para JS/TS/Java/Go é aproximada (regex).
+
+## Otimizações de desempenho
+
+- **Cache de leitura de arquivos**: arquivos lidos são armazenados em cache em memória para evitar re-leituras em múltiplas passagens, melhorando a performance em projetos grandes.
+- **Análise em paralelo (planejada)**: varredura de arquivos em paralelo usando threads para projetos grandes (em implementação).
 
 ## Licença
 

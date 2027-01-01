@@ -53,7 +53,17 @@
   const CONF_LABEL = {CONFIRMED:"Confirmado",HIGH:"Alta",MEDIUM:"Média",LOW:"Baixa"};
   const SEVERITY_LABEL = {critical:"Crítico",high:"Alto",medium:"Médio",low:"Baixo"};
   const PENALTIES = {critical:35,high:20,medium:10,low:5,info:2};
+  /**
+   * Converte o caminho de um arquivo para formato POSIX.
+   * @param {Object} file - Objeto de arquivo com propriedades webkitRelativePath ou name.
+   * @returns {string} Caminho no formato POSIX.
+   */
   const pathOf = f => String(f.webkitRelativePath || f.name || "").replace(/\\/g,"/");
+  /**
+   * Verifica se um caminho deve ser ignorado com base em diretórios ignorados.
+   * @param {string} path - Caminho do arquivo.
+   * @returns {boolean} Verdadeiro se o caminho deve ser ignorado.
+   */
   const ignored = path => path.split("/").some(part => SKIP_DIRS.has(part));
   const PROJECT_MARKERS = new Map([
     ["package.json",3],["pyproject.toml",3],["cargo.toml",3],["go.mod",3],
@@ -61,6 +71,16 @@
     ["gemfile",3],["mix.exs",3],["pubspec.yaml",3],["deno.json",3],["deno.jsonc",3],
     ["requirements.txt",2],["setup.py",2]
   ]);
+  /**
+   * Detecta a raiz do projeto com base em arquivos manifesto.
+   * @param {Array<Object>} files - Lista de arquivos com propriedades webkitRelativePath.
+   * @returns {string} Caminho da raiz do projeto detectada.
+   */
+  /**
+   * Detecta a raiz do projeto com base em arquivos manifesto.
+   * @param {Array<Object>} files - Lista de objetos de arquivo com propriedades webkitRelativePath.
+   * @returns {string} Caminho da raiz do projeto detectada.
+   */
   function detectProjectRoot(files) {
     const scores = new Map();
     let fallbackRoot = "";
@@ -81,6 +101,12 @@
       .sort((a,b)=>b[1]-a[1] || a[0].split("/").length-b[0].split("/").length || a[0].localeCompare(b[0]))[0][0];
   }
 
+  /**
+   * Detecta se um bloco de código é um retry intencional (loop for com range, raise e sleep).
+   * @param {Array<string>} lines - Linhas do arquivo.
+   * @param {number} index - Índice da linha atual.
+   * @returns {boolean} Verdadeiro se for um retry intencional.
+   */
   function isIntentionalRetryCatch(lines,index) {
     const before = lines.slice(Math.max(0,index-8),index).join("\n");
     const after = lines.slice(index+1,Math.min(lines.length,index+9)).join("\n");
@@ -89,6 +115,11 @@
       && /\bsleep\s*\(/.test(after);
   }
 
+  /**
+   * Calcula a pontuação de saúde do projeto com base nos achados.
+   * @param {Array<Object>} findings - Lista de achados com código e severidade.
+   * @returns {Object} Objeto com score (0-100), grade (A-F), deductions e criticalCapApplied.
+   */
   function computeScore(findings) {
     let score = 100;
     const deductions = {critical:0,high:0,medium:0,low:0,info:0};
@@ -111,6 +142,12 @@
     return {score: Math.max(0, score), grade, deductions, criticalCapApplied: cap};
   }
 
+  /**
+   * Gera um prompt estruturado em dez blocos para um agente de IA.
+   * @param {Object} finding - Objeto do achado com código, severidade, título, arquivo, linha, mensagem e confiança.
+   * @param {Object} remediation - Objeto de remediação com título, conselho e passos.
+   * @returns {string} Prompt formatado em markdown com dez blocos.
+   */
   function buildAgentPrompt(finding, remediation) {
     const r = remediation || REMEDIATIONS[finding.code] || {title:"Investigar o achado",advice:"Inspecione o contexto antes de propor alterações.",steps:["Confirme se o achado é real.","Explique o risco e proponha a menor correção segura.","Adicione testes e valide a mudança."]};
     return [
@@ -161,11 +198,21 @@
     ].join("\n");
   }
 
+  /**
+   * Enriquece um achado com remediação e prompt para agente de IA.
+   * @param {Object} finding - Objeto do achado com código, severidade, título, arquivo, linha, mensagem e confiança.
+   * @returns {Object} Achado enriquecido com campos remediação e agentPrompt.
+   */
   function enrichFinding(finding) {
     const remediation=REMEDIATIONS[finding.code] || {title:"Investigar o achado",advice:"Confirme o contexto antes de alterar o projeto.",steps:["Inspecione o trecho e confirme se o padrão representa um problema real.","Implemente a menor correção compatível com a arquitetura.","Adicione testes e valide a mudança."]};
     return {...finding,remediation:{title:remediation.title,advice:remediation.advice,steps:remediation.steps},agentPrompt:buildAgentPrompt(finding,remediation)};
   }
 
+  /**
+   * Calcula a entropia de Shannon de uma string.
+   * @param {string} text - Texto para calcular a entropia.
+   * @returns {number} Valor da entropia.
+   */
   function _entropy(text) {
     if (!text) return 0;
     const freq = {};
@@ -174,6 +221,12 @@
     return -Object.values(freq).reduce((sum, count) => sum + (count / len) * Math.log2(count / len), 0);
   }
 
+  /**
+   * Analisa código JavaScript/TypeScript em busca de padrões perigosos.
+   * @param {string} content - Conteúdo do arquivo.
+   * @param {string} filePath - Caminho do arquivo.
+   * @returns {Array<Object>} Lista de achados.
+   */
   function analyzeJS(content, filePath) {
     const findings = [];
     const lines = content.split(/\r?\n/);
@@ -205,6 +258,11 @@
     return findings;
   }
 
+  /**
+   * Executa a análise estática em uma lista de arquivos.
+   * @param {Array<Object>} inputFiles - Lista de objetos de arquivo com propriedades webkitRelativePath, name, size, __kpdText.
+   * @returns {Object} Resultado da análise com sumário, achados, score, idiomas e graus.
+   */
   function scanFiles(inputFiles) {
     const files = Array.from(inputFiles || []);
     if (files.length > MAX_FILES) throw new Error("Limite de 10.000 arquivos por análise excedido.");
@@ -280,6 +338,11 @@
     return {product:"Kore Project Doctor",version:VERSION,generatedAt:new Date().toISOString(),summary:{sourceFiles,findings:findings.length,severity,skippedLarge,skippedUnreadable,score},languages,findings};
   }
 
+  /**
+   * Renderiza um relatório Markdown a partir do resultado do diagnóstico.
+   * @param {Object} report - Resultado da análise do scanner.
+   * @returns {string} Relatório em formato Markdown.
+   */
   function markdownReport(report) {
     const out=["# Kore Project Doctor","","Análise estática local — os achados são heurísticos e exigem revisão humana.","","## Resumo","",
       "- Arquivos de código: "+report.summary.sourceFiles,
@@ -306,6 +369,11 @@
     return out.join("\n");
   }
 
+  /**
+   * Gera um relatório no formato SARIF 2.1.0 a partir do resultado da análise.
+   * @param {Object} report - Resultado da análise do scanner.
+   * @returns {Object} Documento SARIF 2.1.0.
+   */
   function sarifReport(report) {
     const runs = [{
       tool: {

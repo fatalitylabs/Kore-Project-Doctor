@@ -15,6 +15,9 @@ from .ignore import IgnoreSet
 from .linters import detect_linters, run_linter
 from .scoring import compute_score, ProjectScore
 
+# Cache de leitura de arquivos para evitar re-leitura em múltiplas passagens
+_file_content_cache: dict[str, str | None] = {}
+
 VERSION = "2.0.0"
 MAX_FILE_BYTES = 1_000_000
 MAX_FILES = 10_000
@@ -161,9 +164,18 @@ def _read_text(path: Path) -> str | None:
     try:
         if path.is_symlink() or path.stat().st_size > MAX_FILE_BYTES:
             return None
-        return path.read_text(encoding="utf-8", errors="replace")
     except OSError:
         return None
+    # Usa cache para evitar re-leitura em múltiplas passagens
+    cache_key = str(path.resolve())
+    if cache_key in _file_content_cache:
+        return _file_content_cache[cache_key]
+    try:
+        content = path.read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        content = None
+    _file_content_cache[cache_key] = content
+    return content
 
 
 def _finding(
