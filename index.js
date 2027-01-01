@@ -556,6 +556,11 @@
         const card=el("div","kpd-stat kpd-stat-score");
         card.append(el("span","kpd-stat-label","Pontuação de saúde"),el("strong","",score.score+" / 100"));
         card.append(el("small","",score.grade + (score.criticalCapApplied ? " — limitado por achado crítico" : "")));
+        const scoreBarContainer=el("div","kpd-score-bar");
+        const scoreBarFill=el("div","kpd-score-bar-fill");
+        scoreBarFill.style.width=score.score+"%";
+        scoreBarContainer.append(scoreBarFill);
+        card.append(scoreBarContainer);
         summary.append(card);
       }
     }
@@ -595,6 +600,14 @@
         lastReport=scanFiles(prepared);renderSummary();renderFindings();
         setStatus("Análise concluída · "+lastReport.summary.findings+" achados para revisão.","success");
         exportJson.disabled=exportMd.disabled=exportSarif.disabled=false;reset.disabled=false;
+        // Adicionar classe CSS quando há achados críticos
+        if(lastReport.summary.findings_by_severity.critical > 0){
+          scan.classList.add("kpd-scan-busy");
+          panel.classList.add("critical-found");
+        } else {
+          scan.classList.remove("kpd-scan-busy");
+          panel.classList.remove("critical-found");
+        }
       }catch(error){lastReport=null;setStatus("Não foi possível concluir: "+(error&&error.message?error.message:"erro inesperado"),"error");}
       finally{scan.disabled=selected.length===0;scan.textContent="Analisar novamente";}
     });
