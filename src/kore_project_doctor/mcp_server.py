@@ -101,7 +101,7 @@ def checar_trecho(texto: str, nome_arquivo: str | None = None) -> dict[str, Any]
         alvo.write_text(texto, encoding="utf-8", errors="replace")
 
         config = DoctorConfig()  # defaults, sem supressões do projeto
-        result = scan_project(alvo, config)
+        result = scan_project(tmp_path, config)
 
     achados = _mask_findings(result.get("findings", []))
     return {

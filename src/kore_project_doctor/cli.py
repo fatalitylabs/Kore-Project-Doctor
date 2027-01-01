@@ -106,10 +106,11 @@ def main() -> int:
             config.sarif = args.sarif
         if args.no_score:
             config.score = False
+        # Quando --fail-on não é especificado, não aplica limiar automático
         if args.fail_on is not None:
             config.fail_on = args.fail_on
-        if args.no_mask:
-            config.mask_secrets = False
+        else:
+            config.fail_on = None
 
         history_db: HistoryDB | None = None
         if args.history:
@@ -157,21 +158,22 @@ def main() -> int:
 
         # Fail-on threshold
         fail_on = config.fail_on
-        summary = result["summary"]
-        findings_by_severity = summary.get("findings_by_severity", {})
-        order = {"critical": 0, "high": 1, "medium": 2, "low": 3, "info": 4}
-        fail_level = order.get(fail_on, 4)
-        triggered = False
-        for sev, level in order.items():
-            if level <= fail_level and findings_by_severity.get(sev, 0) > 0:
-                triggered = True
-                break
-        if triggered:
-            print(
-                f"Falha no limiar --fail-on={fail_on}: achados em {fail_on} ou acima detectados.",
-                file=sys.stderr,
-            )
-            return 2
+        if fail_on is not None:
+            summary = result["summary"]
+            findings_by_severity = summary.get("findings_by_severity", {})
+            order = {"critical": 0, "high": 1, "medium": 2, "low": 3, "info": 4}
+            fail_level = order.get(fail_on, 4)
+            triggered = False
+            for sev, level in order.items():
+                if level <= fail_level and findings_by_severity.get(sev, 0) > 0:
+                    triggered = True
+                    break
+            if triggered:
+                print(
+                    f"Falha no limiar --fail-on={fail_on}: achados em {fail_on} ou acima detectados.",
+                    file=sys.stderr,
+                )
+                return 2
 
         return 0
 
