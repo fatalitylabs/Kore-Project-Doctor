@@ -316,6 +316,12 @@ O relatório SARIF é compatível com GitHub Code Scanning e outros ingestores. 
 
 Os achados são heurísticos e não provam, isoladamente, que exista uma vulnerabilidade ou bug. Cada achado inclui um nível de confiança (Confirmado, Alta, Média, Baixa).
 
+## Grafo de dependências e criticidade
+
+O scanner constrói um grafo de dependências baseado em statements de import/require, permitindo identificar arquivos críticos (arquivos com muitos dependentes).
+
+O campo `dependents` em cada achado indica quantos outros arquivos dependem daquele arquivo, ajudando a priorizar correções em arquivos com maior impacto.
+
 ## Prompt para agente de IA (dez blocos)
 
 Cada achado gera um prompt estruturado em dez blocos, pronto para copiar para um agente de IA do Kore:
