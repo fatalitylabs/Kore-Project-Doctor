@@ -7,6 +7,28 @@
   const SKIP_DIRS = new Set([".git",".hg",".svn",".venv","venv","env","node_modules","__pycache__",".pytest_cache",".mypy_cache",".ruff_cache","dist","build","target","vendor",".next",".nuxt","coverage","checkpoints"]);
   const SOURCE_EXT = new Set([".py",".js",".jsx",".mjs",".cjs",".ts",".tsx",".java",".kt",".kts",".go",".rs",".cs",".php",".rb",".swift",".c",".h",".cpp",".hpp",".html",".css",".scss",".sh",".ps1",".sql"]);
   const VERSION = "2.0.0";
+  const CODE_ICONS = {
+    SEC001: "🔒",
+    SEC002: "⚡",
+    SEC003: "⚠️",
+    SEC004: "🗄️",
+    SEC005: "⚡",
+    SEC006: "🐚",
+    SEC007: "🔗",
+    SEC008: "🗄️",
+    SEC009: "🔐",
+    BUG001: "📝",
+    BUG002: "🐛",
+    QLT001: "📄",
+    QLT002: "📦",
+    STR001: "📖",
+    STR002: "📂",
+    DEP001: "📦",
+    JAVA001: "☕",
+    GO001: "🐹",
+    CFG001: "⚙️",
+    default: "🔍"
+  };
   const MAX_FILE_BYTES = 1000000, MAX_FILES = 10000, MAX_TOTAL_BYTES = 100000000;
   const RULES = [
     ["SEC001","critical","Possível segredo hardcoded",/(?:api[_-]?key|secret|password|passwd|token|private[_-]?key)\s*[:=]\s*['"][^'"]{8,}['"]/i],
@@ -510,7 +532,8 @@
     const filterButtons=new Map();
     for(const [key,label] of filterDefs){const b=el("button","kpd-filter",label);b.type="button";if(key==="all")b.classList.add("is-active");b.setAttribute("aria-pressed",key==="all"?"true":"false");b.addEventListener("click",()=>{activeFilter=key;for(const [k,node] of filterButtons){node.classList.toggle("is-active",k===key);node.setAttribute("aria-pressed",k===key?"true":"false");}renderFindings();});filters.append(b);filterButtons.set(key,b);}
     findingsTools.append(filters,search);
-    function setStatus(message,kind="neutral"){status.className="kpd-status"+(kind==="success"?" is-success":kind==="error"?" is-error":kind==="busy"?" is-busy":"");status.replaceChildren(el("span","kpd-status-dot"),el("span","",message));}
+    const STATUS_ICON={"busy":"⟳","success":"✓","error":"⚠","neutral":"•"};
+    function setStatus(message,kind="neutral"){status.className="kpd-status"+(kind==="success"?" is-success":kind==="error"?" is-error":kind==="busy"?" is-busy":"");status.replaceChildren(el("span","kpd-status-dot"),el("span","kpd-status-icon",STATUS_ICON[kind]||STATUS_ICON.neutral),el("span","",message));}
     function renderFindings(){
       results.replaceChildren();
       if(!lastReport){findingsCount.textContent="Aguardando análise";return;}
@@ -520,7 +543,9 @@
       if(!visible.length){const empty=el("div","kpd-empty");empty.append(el("span","kpd-empty-mark","✓"),el("strong","",lastReport.findings.length?"Nenhum resultado para esse filtro":"Tudo limpo nos padrões verificados"),el("p","",lastReport.findings.length?"Altere o filtro ou a busca para ver outros achados.":"Nenhum dos padrões monitorados foi identificado nesta análise."));results.append(empty);return;}
       for(const f of visible){
         const item=el("article","kpd-finding kpd-"+f.severity),top=el("div","kpd-finding-top");
-        const identity=el("div","kpd-finding-identity");identity.append(el("span","kpd-code",f.code),el("strong","",f.title));
+        const codeIcon=CODE_ICONS[f.code]||CODE_ICONS.default;
+        const confIcon=CONF_LABEL[f.confidence]||f.confidence;
+        const identity=el("div","kpd-finding-identity");identity.append(el("span","kpd-code",`${codeIcon} ${f.code}`),el("strong","",f.title),el("span","kpd-confidence",CONF_LABEL[f.confidence]||f.confidence));
         top.append(identity,el("span","kpd-severity",({critical:"Crítico",high:"Alto",medium:"Médio",low:"Baixo"})[f.severity]||f.severity));
         const location=el("div","kpd-location");location.append(el("code","kpd-path",f.file),el("span","kpd-line",f.line?"LINHA "+f.line:"PROJETO"));
         const solution=el("div","kpd-remediation");
@@ -557,10 +582,14 @@
         card.append(el("span","kpd-stat-label","Pontuação de saúde"),el("strong","",score.score+" / 100"));
         card.append(el("small","",score.grade + (score.criticalCapApplied ? " — limitado por achado crítico" : "")));
         const scoreBarContainer=el("div","kpd-score-bar");
-        const scoreBarFill=el("div","kpd-score-bar-fill");
+        const scoreBarFill=el("div","kpd-score-bar-fill kpd-score-"+score.grade);
         scoreBarFill.style.width=score.score+"%";
         scoreBarContainer.append(scoreBarFill);
         card.append(scoreBarContainer);
+        // Adicionar ícone de alerta se há achados críticos
+        if (score.criticalCapApplied || s.severity.critical > 0) {
+          card.append(el("span","kpd-copy-prompt","⚠ Crítico"));
+        }
         summary.append(card);
       }
     }
@@ -583,9 +612,11 @@
     }
     scan.addEventListener("click",async()=>{
       scan.disabled=true;scan.textContent="Analisando…";setStatus("Lendo e verificando arquivos selecionados…","busy");
+      scan.classList.add("kpd-scan-busy");
+      panel.classList.remove("critical-found");
       try{
         if(selected.length>MAX_FILES)throw new Error("Limite de 10.000 arquivos por análise excedido.");
-        const prepared=[];let bytes=0;
+        const prepared=[];let bytes=0;let readCount=0;
         for(const file of selected){
           const path=pathOf(file),dot=path.lastIndexOf("."),ext=dot>=0?path.slice(dot).toLowerCase():"";
           if(!path||ignored(path))continue;
@@ -594,6 +625,8 @@
             bytes+=file.size||0;
             if(bytes>MAX_TOTAL_BYTES)throw new Error("Limite de 100 MB de leitura por análise excedido.");
             try{content=await file.text();}catch(_error){content=null;}
+            readCount++;
+            setStatus("Lendo e verificando arquivos selecionados… ("+readCount+"/"+selected.length+")","busy");
           }
           prepared.push({name:file.name,webkitRelativePath:file.webkitRelativePath,size:file.size,__kpdText:content});
         }
@@ -602,14 +635,14 @@
         exportJson.disabled=exportMd.disabled=exportSarif.disabled=false;reset.disabled=false;
         // Adicionar classe CSS quando há achados críticos
         if(lastReport.summary.findings_by_severity.critical > 0){
-          scan.classList.add("kpd-scan-busy");
+          scan.classList.add("critical-found");
           panel.classList.add("critical-found");
         } else {
-          scan.classList.remove("kpd-scan-busy");
+          scan.classList.remove("critical-found");
           panel.classList.remove("critical-found");
         }
       }catch(error){lastReport=null;setStatus("Não foi possível concluir: "+(error&&error.message?error.message:"erro inesperado"),"error");}
-      finally{scan.disabled=selected.length===0;scan.textContent="Analisar novamente";}
+      finally{scan.disabled=selected.length===0;scan.textContent="Analisar novamente";scan.classList.remove("kpd-scan-busy");panel.classList.remove("critical-found");}
     });
     reset.addEventListener("click",()=>{
       selected=[];lastReport=null;activeFilter="all";picker.value="";search.value="";

@@ -1,4 +1,17 @@
 /* Animações e melhorias visuais adicionais */
+.kpd-status-icon{display:inline-block;width:14px;text-align:center;font-size:11px;margin-right:6px;font-weight:800;opacity:.9}
+.kpd-status.is-busy .kpd-status-icon{animation:kpdSpin 1s linear infinite}
+@keyframes kpdSpin{to{transform:rotate(360deg)}}
+
+/* Cor da barra de pontuação por nota */
+.kpd-score-bar{width:100%;height:4px;background:rgba(255,255,255,.1);border-radius:2px;overflow:hidden;margin-top:6px}
+.kpd-score-bar-fill{height:100%;border-radius:2px;width:0%;transition:width .8s ease;box-shadow:0 0 10px rgba(74,222,128,.4)}
+.kpd-score-A{background:linear-gradient(90deg,#4ade80,#22c55e);box-shadow:0 0 12px rgba(74,222,128,.5)}
+.kpd-score-B{background:linear-gradient(90deg,#86efac,#4ade80);box-shadow:0 0 12px rgba(134,239,172,.5)}
+.kpd-score-C{background:linear-gradient(90deg,#fde047,#eab308);box-shadow:0 0 12px rgba(253,224,71,.5)}
+.kpd-score-D{background:linear-gradient(90deg,#fb923c,#f97316);box-shadow:0 0 12px rgba(251,146,60,.5)}
+.kpd-score-F{background:linear-gradient(90deg,#f87171,#ef4444);box-shadow:0 0 12px rgba(248,113,113,.5)}
+
 .kpd-stat {
   animation: kpdStatFadeIn 0.6s ease forwards;
   opacity: 0;
@@ -80,4 +93,182 @@
 @keyframes kpdPanelFadeIn {
   from { opacity: 0; transform: translateY(10px); }
   to { opacity: 1; transform: translateY(0); }
+}
+
+/* Animação de escaneamento ativo */
+.kpd-scanning {
+  animation: kpdScanPulse 2s infinite ease-in-out;
+}
+
+/* Efeito de badge para categorias de achado */
+.kpd-code {
+  background: linear-gradient(135deg, rgba(255,255,255,0.1), rgba(255,255,255,0.05));
+  text-shadow: 0 1px 2px rgba(0,0,0,0.3);
+  box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+}
+
+/* Badge de confiança com cores distintas */
+.kpd-confidence.HIGH {
+  background: rgba(255, 113, 136, 0.2);
+  color: #ff7f8b;
+  border: 1px solid rgba(250, 113, 136, 0.4);
+}
+.kpd-confidence.MEDIUM {
+  background: rgba(255, 159, 96, 0.2);
+  color: #fb923c;
+  border: 1px solid rgba(255, 159, 96, 0.3);
+}
+.kpd-confidence.LOW {
+  background: rgba(236, 197, 66, 0.2);
+  color: #eab308;
+  border: 1px solid rgba(236, 197, 66, 0.3);
+}
+.kpd-confidence.CONFIRMED {
+  background: rgba(105, 209, 165, 0.2);
+  color: #81d9b3;
+  border: 1px solid rgba(105, 209, 165, 0.3);
+}
+
+/* Efeito de brilho no botão Analisar quando há achados críticos */
+.kpd-scan-busy {
+  animation: kpdScanPulse 2s infinite;
+}
+
+/* Badge de pontuação alta/baixa */
+.kpd-stat-score .kpd-stat-value {
+  position: relative;
+}
+.kpd-stat-score .kpd-stat-value::after {
+  content: '%';
+  font-size: 0.8em;
+  font-weight: 400;
+  margin-left: 4px;
+}
+
+/* Efeito de "sondagem" quando está analisando */
+.kpd-scanning::before {
+  content: 'Analisando...';
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  font-size: 12px;
+  color: #aebcff;
+  letter-spacing: 0.05em;
+}
+
+/* Melhoria do dropzone quando está sendo arrastado algo */
+.kpd-dropzone.drag-over {
+  border-color: rgba(151, 171, 255, 0.7) !important;
+  background: linear-gradient(120deg, rgba(91, 112, 190, 0.25), rgba(30, 43, 68, 0.95)) !important;
+}
+
+/* Overlay de carregamento */
+.kpd-loading-overlay {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background: rgba(17, 21, 31, 0.85);
+  backdrop-filter: blur(4px);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  z-index: 10;
+  z-index: 10;
+}
+
+/* Barra de progresso para a pontuação */
+.kpd-score-bar {
+  width: 100%;
+  height: 4px;
+  background: rgba(255,255,255,0.1);
+  border-radius: 2px;
+  overflow: hidden;
+  margin-top: 6px;
+}
+.kpd-score-bar-fill {
+  height: 100%;
+  background: linear-gradient(90deg, #4ade80, #22c55e);
+  border-radius: 2px;
+  width: 0%;
+  transition: width 0.8s ease;
+  box-shadow: 0 0 10px rgba(74, 222, 128, 0.4);
+}
+
+/* Melhoria nos botões */
+.kpd-primary {
+  position: relative;
+  overflow: hidden;
+}
+.kpd-primary::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: -100%;
+  width: 0%;
+  height: 100%;
+  background: linear-gradient(90deg, transparent, rgba(255,255,255,0.2), transparent);
+  transition: 0.5s;
+}
+.kpd-primary:hover::before {
+  width: 200%;
+  left: 100%;
+}
+.kpd-primary.critical-found::before {
+  background: linear-gradient(90deg, transparent, rgba(250, 113, 136, 0.4), transparent);
+}
+
+/* Efeito de "glitch" sutil para achados críticos */
+.kpd-critical .kpd-code {
+  animation: kpdGlitch 0.5s infinite alternate-reverse;
+}
+@keyframes kpdCriticalPulse {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(250, 113, 136, 0.4); }
+  50% { box-shadow: 0 0 0 6px rgba(250, 113, 136, 0.3); }
+}
+@keyframes kpdCriticalPulseShrink {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(0.97); }
+}
+.kpd-critical .kpd-code {
+  animation: kpdCriticalPulse 2s infinite alternate-reverse;
+}
+
+.kpd-empty {
+  animation: kpdFadeIn 1s ease;
+}
+
+/* Melhoria na leitura do resultado */
+.kpd-finding-message {
+  line-height: 1.6;
+}
+
+/* Badge de confiança com melhor destaque */
+.kpd-confidence {
+  display: inline-block;
+  padding: 2px 8px;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  border-radius: 999px;
+}
+
+/* Melhoria no seletor de arquivos */
+.kpd-dropzone {
+  cursor: pointer;
+}
+.kpd-dropzone:hover {
+  transform: translateY(-2px);
+}
+
+/* Melhoria dos cards de achados com hover */
+.kpd-finding {
+  transition: all 0.25s ease;
+}
+.kpd-finding:hover {
+  transform: translateY(-2px);
+  border-color: rgba(255,255,255,0.3) !important;
 }
