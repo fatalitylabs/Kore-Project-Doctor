@@ -213,6 +213,32 @@ chmod +x .git/hooks/pre-commit
 
 Para pular uma vez: `git commit --no-verify`.
 
+## Exemplos de uso
+
+### Analisar um projeto e exportar SARIF para GitHub Code Scanning
+
+```bash
+kore-project-doctor ./meu-projeto --sarif --output ./relatorios
+```
+
+### Analisar com pontuação de saúde e gravar histórico
+
+```bash
+kore-project-doctor ./meu-projeto --score --history ~/.kore-doctor-history.sqlite
+```
+
+### Analisar com linters locais
+
+```bash
+kore-project-doctor ./meu-projeto --linters
+```
+
+### Usar como servidor MCP para o agente de IA do Kore
+
+```bash
+kore-project-doctor --mcp
+```
+
 ## SARIF 2.1.0
 
 O relatório SARIF é compatível com GitHub Code Scanning e outros ingestores. Cada regra vira uma `toolingRule` e cada achado um `result` com nível, localização, confiança e severidade.
