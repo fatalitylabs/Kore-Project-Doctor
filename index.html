@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="pt-BR" data-kpd-standalone="true">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>Kore Project Doctor</title>
+  <link rel="stylesheet" href="./style.css">
+  <style>
+    body{margin:0;min-height:100vh;background:#0f131b;color:#f4f6fc;font-family:Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif}
+    .standalone-note{max-width:720px;margin:32px auto 0;padding:0 20px;color:#9aa5ba;font-size:13px;line-height:1.6}
+    .standalone-note strong{color:#f4f6fc}
+    #kpd-root.kpd-standalone{position:relative !important;right:auto !important;bottom:auto !important;max-width:760px;margin:20px auto 40px;padding:0 20px}
+    #kpd-root.kpd-standalone .kpd-launcher{display:none !important}
+    #kpd-root.kpd-standalone .kpd-close{display:none !important}
+    #kpd-root.kpd-standalone .kpd-panel{display:block !important;width:100% !important;max-height:none !important;margin:0 !important}
+  </style>
+</head>
+<body>
+  <div class="standalone-note">
+    <strong>Kore Project Doctor</strong> — modo standalone. Selecione uma pasta de projeto para análise local, somente leitura. Nenhum arquivo é executado, enviado ou modificado.
+  </div>
+  <script>window.__KPD_STANDALONE__ = true;</script>
+  <script src="./index.js"></script>
+</body>
+</html>

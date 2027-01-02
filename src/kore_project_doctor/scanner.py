@@ -15,8 +15,8 @@ from .ignore import IgnoreSet
 from .linters import detect_linters, run_linter
 from .scoring import compute_score, ProjectScore
 
-# Cache de leitura de arquivos para evitar re-leitura em múltiplas passagens
-_file_content_cache: dict[str, str | None] = {}
+# Cache de leitura de arquivos para evitar re-leitura em múltiplas passagens (por execução)
+
 
 VERSION = "2.0.0"
 MAX_FILE_BYTES = 1_000_000
@@ -159,22 +159,22 @@ def _ignored(path: Path, ignore_set: IgnoreSet | None) -> bool:
     return False
 
 
-def _read_text(path: Path) -> str | None:
+def _read_text(path: Path, cache: dict[str, str | None] | None = None) -> str | None:
     """Read a small UTF-8 source file without following a symlink."""
     try:
         if path.is_symlink() or path.stat().st_size > MAX_FILE_BYTES:
             return None
     except OSError:
         return None
-    # Usa cache para evitar re-leitura em múltiplas passagens
     cache_key = str(path.resolve())
-    if cache_key in _file_content_cache:
-        return _file_content_cache[cache_key]
+    if cache is not None and cache_key in cache:
+        return cache[cache_key]
     try:
         content = path.read_text(encoding="utf-8", errors="replace")
     except OSError:
         content = None
-    _file_content_cache[cache_key] = content
+    if cache is not None:
+        cache[cache_key] = content
     return content
 
 
@@ -273,7 +273,7 @@ def _js_ts_unused_imports(source: str, relative: str) -> list[dict[str, Any]]:
     return findings
 
 
-def _build_dependency_graph(files: list[Path], base: Path) -> dict[str, list[str]]:
+def _build_dependency_graph(files: list[Path], base: Path, cache: dict[str, str | None] | None = None) -> dict[str, list[str]]:
     """Constrói um grafo simples de imports a partir de statements de import/require."""
     graph: dict[str, list[str]] = {}
     import_re = re.compile(
@@ -284,7 +284,7 @@ def _build_dependency_graph(files: list[Path], base: Path) -> dict[str, list[str
         suffix = path.suffix.lower()
         if suffix not in {".py", ".js", ".jsx", ".ts", ".tsx", ".mjs", ".cjs"}:
             continue
-        content = _read_text(path)
+        content = _read_text(path, cache)
         if content is None:
             continue
         rel = path.relative_to(base).as_posix()
@@ -332,6 +332,7 @@ def scan_project(
 
     ignore_set = IgnoreSet.from_root(base)
     files = _discover_files(base, ignore_set)
+    file_cache: dict[str, str | None] = {}
     findings: list[dict[str, Any]] = []
     languages: Counter[str] = Counter()
     source_count = 0
@@ -379,7 +380,7 @@ def scan_project(
             if total_read_bytes > MAX_TOTAL_BYTES:
                 raise ValueError("Limite de 100 MB de leitura por análise excedido.")
 
-        content = _read_text(path)
+        content = _read_text(path, file_cache)
         if content is None:
             unreadable += 1
             continue
@@ -583,7 +584,7 @@ def scan_project(
                 pass
 
     # Grafo de dependências e criticidade (CodeMap)
-    graph = _build_dependency_graph(files, base)
+    graph = _build_dependency_graph(files, base, file_cache)
     dependents = _criticality(files, base, graph)
     for item in findings:
         rel = str(item.get("file", ""))
@@ -599,7 +600,7 @@ def scan_project(
         suffix = path.suffix.lower()
         if suffix not in (".py", ".js", ".jsx", ".ts", ".tsx"):
             continue
-        content = _read_text(path)
+        content = _read_text(path, file_cache)
         if content is None:
             continue
         relative = path.relative_to(base).as_posix()

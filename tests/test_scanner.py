@@ -449,26 +449,19 @@ class IgnoreTests(unittest.TestCase):
             self.assertFalse(ign.is_ignored("qualquer.py"))
 
     def test_file_content_cache(self):
-        """Testa que o cache de leitura de arquivos está funcionando."""
-        import kore_project_doctor.scanner as scanner_module
-
+        """Leituras repetidas do mesmo projeto devem ser consistentes (cache por execução)."""
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             (root / "README.md").write_text("# Teste\n", encoding="utf-8")
             (root / ".gitignore").write_text("venv/\n", encoding="utf-8")
             (root / "app.py").write_text('print("hello")\n', encoding="utf-8")
 
-            # Primeira leitura
-            scan_project(root)
-            cache_size_1 = len(scanner_module._file_content_cache)
+            result_1 = scan_project(root)
+            result_2 = scan_project(root)
 
-            # Segunda leitura - deve usar o cache
-            scan_project(root)
-            cache_size_2 = len(scanner_module._file_content_cache)
-
-            # O cache não deve crescer na segunda leitura
-            self.assertEqual(cache_size_1, cache_size_2)
-            self.assertGreater(cache_size_1, 0)
+            self.assertEqual(result_1["summary"]["source_files"], result_2["summary"]["source_files"])
+            self.assertEqual(result_1["summary"]["findings_total"], result_2["summary"]["findings_total"])
+            self.assertEqual(result_1["findings"], result_2["findings"])
 
     def test_dependency_graph(self):
         """Testa que o grafo de dependências é construído corretamente."""

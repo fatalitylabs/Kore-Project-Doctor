@@ -51,7 +51,29 @@ Para executar diretamente do repositório:
 PYTHONPATH=src python -m kore_project_doctor.cli /caminho/do/projeto
 ```
 
-## Uso
+## Uso universal (plugin, navegador, servidor local, CLI)
+
+- **Plugin Kore:** botão flutuante "Project Doctor" dentro do Kore Desktop (fluxo original).
+- **Navegador (standalone):** abra `index.html` localmente. A análise roda no próprio navegador, sem rede e sem modificar arquivos.
+- **Servidor local (UI + API):** rode `kore-project-doctor --serve --open` e use a UI no browser; nesse modo você também pode informar um caminho local para o servidor analisar.
+- **CLI / CI:** use o comando `kore-project-doctor` para relatórios JSON/Markdown/SARIF.
+
+### Servidor local (navegador + caminho por shell)
+
+```bash
+python -m kore_project_doctor --serve --open
+# ou
+kore-project-doctor --serve --host 127.0.0.1 --port 8765 --open
+```
+
+Abra `http://127.0.0.1:8765/`. A UI detecta a API local automaticamente e habilita o campo "Caminho local do projeto".
+
+Notas de segurança/comportamento:
+- O servidor escuta em `127.0.0.1` por padrão. Bind não-loopback exige `--allow-remote` (sem autenticação; use só em rede confiável).
+- A UI mostra o motor usado: **navegador (JS)** ou **servidor local (Python)**. O modo Python cobre AST/métricas/grafo/linters; o modo JS é heurístico rápido no browser.
+- No modo navegador, `.kore-doctorignore` e `kore-doctor.toml` (exclude/[[suppress]]) são aplicados quando estão na pasta selecionada.
+
+## Uso (CLI)
 
 Gera relatórios Markdown e JSON em uma pasta irmã do projeto analisado (para não modificar a pasta-alvo):
 
@@ -343,6 +365,16 @@ python -m pip install -e .
 python -m unittest discover -s tests -v
 node --test tests/plugin.test.cjs
 ```
+
+## Modos de execução
+
+| Modo | Como usar | Quando usar |
+|---|---|---|
+| Plugin Kore | instalar via loja de plugins | dentro do Kore Desktop |
+| Navegador standalone | abrir `index.html` | análise rápida local, sem backend |
+| Servidor local | `python -m kore_project_doctor --serve --open` | navegador + scan por caminho local (shell/automação) |
+| CLI | `kore-project-doctor <pasta>` | CI, scripts, relatórios em disco |
+| MCP stdio | `kore-project-doctor --mcp` | agente/tooling MCP |
 
 ## Limitações da versão 2.0.0
 

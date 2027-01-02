@@ -15,9 +15,16 @@ from .scanner import scan_project
 
 
 def main() -> int:
+    from . import __version__
+
     parser = argparse.ArgumentParser(
         prog="kore-project-doctor",
         description="Analisa um projeto sem executar nem modificar seus arquivos.",
+    )
+    parser.add_argument(
+        "--version",
+        action="version",
+        version=f"%(prog)s {__version__}",
     )
     parser.add_argument(
         "project",
@@ -82,11 +89,46 @@ def main() -> int:
         default=False,
         help="Inicia o servidor MCP stdio para o agente do Kore",
     )
+    parser.add_argument(
+        "--serve",
+        action="store_true",
+        default=False,
+        help="Inicia a UI local no navegador (servidor somente leitura em 127.0.0.1)",
+    )
+    parser.add_argument(
+        "--host",
+        default="127.0.0.1",
+        help="Host do servidor local (padrão: 127.0.0.1)",
+    )
+    parser.add_argument(
+        "--port",
+        type=int,
+        default=8765,
+        help="Porta do servidor local (padrão: 8765)",
+    )
+    parser.add_argument(
+        "--open",
+        action="store_true",
+        default=False,
+        help="Abre o navegador automaticamente ao usar --serve",
+    )
+    parser.add_argument(
+        "--allow-remote",
+        action="store_true",
+        default=False,
+        help="Permite bind em host não-loopback com --serve (use só em rede confiável; sem autenticação)",
+    )
 
     args = parser.parse_args()
 
     if args.mcp:
         run_mcp()
+        return 0
+
+    if args.serve:
+        from .server import serve
+
+        serve(host=args.host, port=args.port, open_browser=args.open, allow_remote=args.allow_remote)
         return 0
 
     try:
@@ -101,12 +143,15 @@ def main() -> int:
         else:
             config = load_config(project)
 
-        # Sobrescritas por CLI
-        if args.sarif is not None:
-            config.sarif = args.sarif
+        # Sobrescritas por CLI (prioridade: CLI > config)
+        if args.sarif is True:
+            config.sarif = True
         if args.no_score:
             config.score = False
-        # Quando --fail-on não é especificado, não aplica limiar automático
+        if args.no_mask:
+            config.mask_secrets = False
+        # --fail-on só sobrescreve quando informado explicitamente.
+        # Sem --fail-on, não aplica limiar automático (comportamento existente).
         if args.fail_on is not None:
             config.fail_on = args.fail_on
         else:

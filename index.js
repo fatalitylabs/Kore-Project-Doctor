@@ -84,9 +84,103 @@
   /**
    * Verifica se um caminho deve ser ignorado com base em diretórios ignorados.
    * @param {string} path - Caminho do arquivo.
+   * @param {Array<RegExp>} extraPatterns - Padrões extras de ignore.
    * @returns {boolean} Verdadeiro se o caminho deve ser ignorado.
    */
-  const ignored = path => path.split("/").some(part => SKIP_DIRS.has(part));
+  const ignored = (path, extraPatterns) => {
+    if (path.split("/").some(part => SKIP_DIRS.has(part))) return true;
+    if (extraPatterns && extraPatterns.length) {
+      const posix = String(path || "").replace(/\\/g, "/");
+      for (const rx of extraPatterns) {
+        if (rx.test(posix)) return true;
+      }
+    }
+    return false;
+  };
+
+  function globToRegex(pattern) {
+    let pat = String(pattern || "").trim();
+    if (!pat || pat.startsWith("#") || pat.startsWith("!")) return null;
+    if (pat.endsWith("/")) {
+      const body = pat.slice(0, -1).replace(/[.+^${}()|\\]/g, "\\$&").replace(/\*\*/g, ".*").replace(/\*/g, "[^/]*").replace(/\?/g, "[^/]");
+      return new RegExp("(^|.*/)" + body + "(/.*)?$");
+    }
+    let out = "";
+    for (let i = 0; i < pat.length; i++) {
+      const ch = pat[i];
+      if (ch === "*" && pat[i + 1] === "*") { out += ".*"; i++; continue; }
+      if (ch === "*") { out += "[^/]*"; continue; }
+      if (ch === "?") { out += "[^/]"; continue; }
+      if (ch === "[") {
+        let j = i + 1;
+        while (j < pat.length && pat[j] !== "]") j++;
+        out += pat.slice(i, j + 1);
+        i = j;
+        continue;
+      }
+      out += ch.replace(/[.+^${}()|\\]/g, "\\$&");
+    }
+    if (pat.includes("/")) return new RegExp("^" + out + "$");
+    return new RegExp("(^|.*/)" + out + "$");
+  }
+
+  function parseIgnoreText(text) {
+    const patterns = [];
+    String(text || "").split(/\r?\n/).forEach((line) => {
+      const rx = globToRegex(line);
+      if (rx) patterns.push(rx);
+    });
+    return patterns;
+  }
+
+  function parseSimpleTomlConfig(text) {
+    const cfg = { exclude: [], suppressions: [], maskSecrets: true, score: true };
+    const src = String(text || "");
+    // scan.exclude = ["...", "..."]
+    const excludeBlock = src.match(/\[scan\][\s\S]*?(?=\n\s*\[|$)/i);
+    if (excludeBlock) {
+      const m = excludeBlock[0].match(/exclude\s*=\s*\[([\s\S]*?)\]/i);
+      if (m) {
+        const re = /"([^"]+)"|'([^']+)'/g;
+        let mm;
+        while ((mm = re.exec(m[1]))) cfg.exclude.push(mm[1] || mm[2]);
+      }
+    }
+    const reportBlock = src.match(/\[report\][\s\S]*?(?=\n\s*\[|$)/i);
+    if (reportBlock) {
+      const m1 = reportBlock[0].match(/mask_secrets\s*=\s*(true|false)/i);
+      if (m1) cfg.maskSecrets = m1[1].toLowerCase() === "true";
+      const m2 = reportBlock[0].match(/score\s*=\s*(true|false)/i);
+      if (m2) cfg.score = m2[1].toLowerCase() === "true";
+    }
+    // [[suppress]] blocks (simple)
+    const supRe = /\[\[suppress\]\]([\s\S]*?)(?=\n\s*\[\[|\n\s*\[|$)/gi;
+    let sm;
+    while ((sm = supRe.exec(src))) {
+      const block = sm[1];
+      const rule = (block.match(/rule\s*=\s*["']([^"']+)["']/i) || [])[1] || "";
+      const location = (block.match(/location\s*=\s*["']([^"']+)["']/i) || [])[1] || "";
+      const reason = (block.match(/reason\s*=\s*["']([^"']+)["']/i) || [])[1] || "";
+      if (rule && location) cfg.suppressions.push({ rule, location, reason });
+    }
+    return cfg;
+  }
+
+  function normalizePosixPath(path) {
+    return String(path || "").replace(/\\/g, "/");
+  }
+  function matchesGlob(pattern, value) {
+    const rx = globToRegex(pattern);
+    return rx ? rx.test(normalizePosixPath(value)) : false;
+  }
+  function isSuppressedLocal(code, file, suppressions) {
+    if (!suppressions || !suppressions.length) return false;
+    for (const sup of suppressions) {
+      if (!sup || sup.rule !== code) continue;
+      if (matchesGlob(sup.location, file) || matchesGlob(sup.location, file.split("/").pop() || file)) return true;
+    }
+    return false;
+  }
   const PROJECT_MARKERS = new Map([
     ["package.json",3],["pyproject.toml",3],["cargo.toml",3],["go.mod",3],
     ["pom.xml",3],["build.gradle",3],["build.gradle.kts",3],["composer.json",3],
@@ -285,17 +379,140 @@
    * @param {Array<Object>} inputFiles - Lista de objetos de arquivo com propriedades webkitRelativePath, name, size, __kpdText.
    * @returns {Object} Resultado da análise com sumário, achados, score, idiomas e graus.
    */
-  function scanFiles(inputFiles) {
+  function normalizeReport(raw) {
+    if (!raw || typeof raw !== "object") throw new Error("Relatório inválido.");
+    // Já está no formato do plugin (scanFiles local).
+    if (raw.summary && Array.isArray(raw.findings) && (typeof raw.summary.sourceFiles === "number" || typeof raw.summary.findings === "number") && raw.summary.severity) {
+      const findings = raw.findings.map(f => (f && f.remediation && f.agentPrompt) ? f : enrichFinding(f));
+      const severity = raw.summary.severity || {critical:0,high:0,medium:0,low:0,info:0};
+      const score = raw.summary.score || raw.score || computeScore(findings);
+      return {
+        product: raw.product || raw.tool || "Kore Project Doctor",
+        version: raw.version || VERSION,
+        generatedAt: raw.generatedAt || raw.generated_at || new Date().toISOString(),
+        summary: {
+          sourceFiles: Number(raw.summary.sourceFiles || 0),
+          findings: typeof raw.summary.findings === "number" ? raw.summary.findings : findings.length,
+          severity: {
+            critical: Number(severity.critical || 0),
+            high: Number(severity.high || 0),
+            medium: Number(severity.medium || 0),
+            low: Number(severity.low || 0),
+            info: Number(severity.info || 0),
+          },
+          skippedLarge: Number(raw.summary.skippedLarge || 0),
+          skippedUnreadable: Number(raw.summary.skippedUnreadable || 0),
+          score: score && typeof score.score === "number" ? {
+            score: Number(score.score || 0),
+            grade: String(score.grade || "F"),
+            deductions: score.deductions || {},
+            criticalCapApplied: !!(score.criticalCapApplied ?? score.critical_cap_applied),
+          } : null,
+        },
+        languages: raw.languages || raw.summary.languages_by_file || {},
+        findings,
+      };
+    }
+    // Formato do scanner Python (CLI/servidor).
+    const pySummary = raw.summary || {};
+    const pyFindings = Array.isArray(raw.findings) ? raw.findings.map(enrichFinding) : [];
+    const sev = pySummary.findings_by_severity || pySummary.severity || {};
+    const severity = {
+      critical: Number(sev.critical || 0),
+      high: Number(sev.high || 0),
+      medium: Number(sev.medium || 0),
+      low: Number(sev.low || 0),
+      info: Number(sev.info || 0),
+    };
+    const pyScore = raw.score || pySummary.score || null;
+    const score = pyScore ? {
+      score: Number(pyScore.score || 0),
+      grade: String(pyScore.grade || "F"),
+      deductions: pyScore.deductions || {},
+      criticalCapApplied: !!(pyScore.criticalCapApplied ?? pyScore.critical_cap_applied),
+    } : computeScore(pyFindings);
+    return {
+      product: raw.tool || raw.product || "Kore Project Doctor",
+      version: raw.version || VERSION,
+      generatedAt: raw.generated_at || raw.generatedAt || new Date().toISOString(),
+      summary: {
+        sourceFiles: Number(pySummary.source_files ?? pySummary.sourceFiles ?? 0),
+        findings: Number(pySummary.findings_total ?? pyFindings.length),
+        severity,
+        skippedLarge: Number(pySummary.skipped_large ?? pySummary.skippedLarge ?? 0),
+        skippedUnreadable: Number(pySummary.unreadable_or_oversized ?? pySummary.skippedUnreadable ?? 0),
+        score,
+      },
+      languages: pySummary.languages_by_file || raw.languages || {},
+      findings: pyFindings,
+      projectPath: raw.project_path || raw.projectPath || null,
+      pythonMetrics: pySummary.python_metrics || null,
+    };
+  }
+
+  async function detectServerApi() {
+    try {
+      const ctrl = typeof AbortController !== "undefined" ? new AbortController() : null;
+      const timer = ctrl ? setTimeout(() => ctrl.abort(), 800) : null;
+      const res = await fetch("/api/health", { method: "GET", cache: "no-store", signal: ctrl ? ctrl.signal : undefined });
+      if (timer) clearTimeout(timer);
+      if (!res.ok) return false;
+      const data = await res.json();
+      return !!(data && data.ok);
+    } catch (_error) {
+      return false;
+    }
+  }
+
+  async function scanViaServerApi(projectPath) {
+    const res = await fetch("/api/scan", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ path: projectPath }),
+    });
+    const data = await res.json().catch(() => ({ ok: false, error: "Resposta inválida do servidor local." }));
+    if (!res.ok || !data || data.ok !== true) {
+      throw new Error((data && data.error) || ("Falha HTTP " + res.status));
+    }
+    return normalizeReport(data.result);
+  }
+
+  function scanFiles(inputFiles, options) {
     const files = Array.from(inputFiles || []);
     if (files.length > MAX_FILES) throw new Error("Limite de 10.000 arquivos por análise excedido.");
+    const opts = options && typeof options === "object" ? options : {};
+    const extraIgnore = [];
+    const extraIgnorePatterns = Array.isArray(opts.ignorePatterns) ? opts.ignorePatterns : [];
+    for (const pat of extraIgnorePatterns) {
+      if (pat instanceof RegExp) { extraIgnore.push(pat); continue; }
+      const rx = globToRegex(pat);
+      if (rx) extraIgnore.push(rx);
+    }
+    if (typeof opts.ignoreText === "string" && opts.ignoreText.trim()) {
+      for (const rx of parseIgnoreText(opts.ignoreText)) extraIgnore.push(rx);
+    }
+    const config = typeof opts.configText === "string" && opts.configText.trim() ? parseSimpleTomlConfig(opts.configText) : null;
+    if (config && Array.isArray(config.exclude)) {
+      for (const pat of config.exclude) { const rx = globToRegex(pat); if (rx) extraIgnore.push(rx); }
+    }
+    const suppressions = Array.isArray(opts.suppressions) ? opts.suppressions.slice() : [];
+    if (config && Array.isArray(config.suppressions)) suppressions.push(...config.suppressions);
+    const maskSecrets = opts.maskSecrets === false ? false : (config && config.maskSecrets === false ? false : true);
+
     const findings = [], languages = Object.create(null), rootNames = new Set();
     const projectRoot = detectProjectRoot(files);
-    let sourceFiles = 0, skippedLarge = 0, skippedUnreadable = 0;
+    let sourceFiles = 0, skippedLarge = 0, skippedUnreadable = 0, skippedIgnored = 0;
     for (const file of files) {
       const path = pathOf(file);
-      if (!path || ignored(path)) continue;
+      if (!path) continue;
+      if (ignored(path, extraIgnore)) { skippedIgnored++; continue; }
       const segments = path.split("/");
-      if (segments.slice(0,-1).join("/") === projectRoot) rootNames.add(segments[segments.length - 1].toLowerCase());
+      const inRoot = projectRoot ? path === projectRoot || path.startsWith(projectRoot + "/") : true;
+      if (inRoot) {
+        const rel = projectRoot ? (path === projectRoot ? "" : path.slice(projectRoot.length + 1)) : path;
+        const relParts = rel.split("/").filter(Boolean);
+        if (relParts.length === 1) rootNames.add(relParts[0].toLowerCase());
+      }
       const dot = path.lastIndexOf("."), ext = dot >= 0 ? path.slice(dot).toLowerCase() : "";
       if (!SOURCE_EXT.has(ext)) continue;
       sourceFiles++;
@@ -305,7 +522,7 @@
     const relevant = files.filter(file => {
       const path = pathOf(file), dot = path.lastIndexOf(".");
       const ext = dot >= 0 ? path.slice(dot).toLowerCase() : "";
-      return path && !ignored(path) && SOURCE_EXT.has(ext) && file.size <= MAX_FILE_BYTES;
+      return path && !ignored(path, extraIgnore) && SOURCE_EXT.has(ext) && file.size <= MAX_FILE_BYTES;
     });
     let totalBytes = 0;
     for (const file of relevant) {
@@ -324,13 +541,14 @@
           if (code === "STR001" || code === "STR002") continue;
           if (code === "DEP001") continue;
           if (code === "QLT002" || code === "SEC005" || code === "SEC006" || code === "SEC007" || code === "SEC008" || code === "SEC009" || code === "JAVA001" || code === "GO001") continue;
-          if (pattern.test(line)) {
+                    if (pattern.test(line)) {
+            if (isSuppressedLocal(code, path, suppressions)) continue;
             let message = "Padrão suspeito encontrado. Revise o contexto; isto não confirma uma vulnerabilidade.";
             if (code === "SEC001") {
               const m = line.match(/['"]([^'"]{8,})['"]/);
               if (m) {
                 const secret = m[1];
-                const masked = secret.length <= 10 ? "***" : secret.slice(0,4)+"…"+secret.slice(-4);
+                const masked = maskSecrets ? (secret.length <= 10 ? "***" : secret.slice(0,4)+"."+secret.slice(-4)) : secret;
                 message = "Valor mascarado: "+masked+". Revise o contexto; isto não confirma uma vulnerabilidade.";
               }
             }
@@ -346,18 +564,19 @@
         for (const jf of jsFindings) findings.push(jf);
       }
 
-      if (lines.length > 1000) findings.push({code:"QLT001",severity:"low",title:"Arquivo muito extenso",file:path,line:null,message:"Arquivo com "+lines.length+" linhas; avalie dividi-lo em módulos."});
+      if (lines.length > 1000 && !isSuppressedLocal("QLT001", path, suppressions)) findings.push({code:"QLT001",severity:"low",title:"Arquivo muito extenso",file:path,line:null,message:"Arquivo com "+lines.length+" linhas; avalie dividi-lo em módulos."});
     }
     if (!rootNames.has("readme.md") && !rootNames.has("readme") && !rootNames.has("readme.txt"))
       findings.push({code:"STR001",severity:"low",title:"README não encontrado",confidence:"CONFIRMED",file:"README.md",line:null,message:"Adicione documentação inicial com propósito, instalação e uso."});
     if (!rootNames.has(".gitignore"))
-      findings.push({code:"STR002",severity:"low",title:".gitignore não encontrado",confidence:"CONFIRMED",file:".gitignore",line:null,message:"Considere ignorar ambientes virtuais, dependências e builds."});
+      if (!isSuppressedLocal("STR002", ".gitignore", suppressions))
+        findings.push({code:"STR002",severity:"low",title:".gitignore não encontrado",confidence:"CONFIRMED",file:".gitignore",line:null,message:"Considere ignorar ambientes virtuais, dependências e builds."});
     for (let i=0;i<findings.length;i++) findings[i]=enrichFinding(findings[i]);
     findings.sort((a,b)=>(ORDER[a.severity]-ORDER[b.severity]) || a.file.localeCompare(b.file) || ((a.line||0)-(b.line||0)));
     const severity = {critical:0,high:0,medium:0,low:0,info:0};
     findings.forEach(item => severity[item.severity]++);
     const score = computeScore(findings);
-    return {product:"Kore Project Doctor",version:VERSION,generatedAt:new Date().toISOString(),summary:{sourceFiles,findings:findings.length,severity,skippedLarge,skippedUnreadable,score},languages,findings};
+    return {product:"Kore Project Doctor",version:VERSION,generatedAt:new Date().toISOString(),engine:"browser-js",summary:{sourceFiles,findings:findings.length,severity,skippedLarge,skippedUnreadable,skippedIgnored,score},languages,findings};
   }
 
   /**
@@ -380,6 +599,8 @@
       out.push("- Pontuação de saúde: **"+s.score+" / 100**","- Grau: **"+s.grade+"**");
       if (s.criticalCapApplied) out.push("- (Nota limitada a 69 por presença de achado crítico)");
     }
+    if (report.projectPath) out.push("- Projeto: "+report.projectPath);
+    out.push("- Gerado em: "+(report.generatedAt || ""));
     out.push("","## Achados","");
     if (!report.findings.length) out.push("Nenhum padrão coberto foi encontrado.");
     for (const f of report.findings) {
@@ -422,7 +643,7 @@
         };
       }),
       properties: {
-        project: "projeto",
+        project: report.projectPath || report.project || "projeto",
         sourceFiles: report.summary.sourceFiles,
         findingsTotal: report.summary.findings,
         findingsBySeverity: report.summary.severity,
@@ -440,7 +661,7 @@
   }
 
   // ============ UI Liquid Glass (layout antigo) ============
-  globalThis.KoreProjectDoctorCore = Object.freeze({scanFiles,markdownReport,sarifReport,buildAgentPrompt,enrichFinding,detectProjectRoot,computeScore});
+  globalThis.KoreProjectDoctorCore = Object.freeze({scanFiles,normalizeReport,markdownReport,sarifReport,buildAgentPrompt,enrichFinding,detectProjectRoot,computeScore});
   if (typeof document === "undefined") return;
   const el=(tag,cls,text)=>{const n=document.createElement(tag);if(cls)n.className=cls;if(text!==undefined)n.textContent=text;return n;};
 
@@ -449,11 +670,12 @@
     const previousRoot=document.getElementById("kpd-root");
     if(previousRoot) previousRoot.remove();
     if(globalThis.__kpdEscapeHandler) document.removeEventListener("keydown",globalThis.__kpdEscapeHandler);
-    const root=el("div"); root.id="kpd-root"; root.className="kpd-root";
+    const standalone = !!(globalThis.__KPD_STANDALONE__ || (document.documentElement && document.documentElement.dataset && document.documentElement.dataset.kpdStandalone === "true"));
+    const root=el("div"); root.id="kpd-root"; root.className="kpd-root" + (standalone ? " kpd-standalone" : "");
     const launcher=el("button","kpd-launcher");
     launcher.type="button"; launcher.setAttribute("aria-label","Abrir Kore Project Doctor");
     launcher.append(el("span","kpd-launcher-mark","✳"),el("span","","Project Doctor"));
-    const panel=el("section","kpd-panel"); panel.hidden=true; panel.setAttribute("aria-label","Kore Project Doctor");
+    const panel=el("section","kpd-panel"); panel.hidden=!standalone; panel.setAttribute("aria-label","Kore Project Doctor");
     const header=el("header","kpd-header"),brand=el("div","kpd-brand");
     const logo=el("div","kpd-logo","✳"),brandCopy=el("div","kpd-brand-copy");
     const brandTitle=el("div","kpd-brand-title","Kore Project Doctor");
@@ -490,26 +712,39 @@
     guideBody.append(guideLead,guideSteps,guideNote);guide.append(guideSummary,guideBody);
 
     const projectLabel=el("div","kpd-section-heading");
-    projectLabel.append(el("span","","01 / PROJETO"),el("small","","Selecione uma pasta para começar"));
+    projectLabel.append(el("span","","01 / PROJETO"),el("small","","Selecione uma pasta ou informe um caminho local"));
     const picker=el("input","kpd-native-picker");picker.type="file";picker.id="kpd-folder-picker";picker.multiple=true;picker.setAttribute("webkitdirectory","");picker.setAttribute("directory","");picker.setAttribute("aria-label","Selecionar pasta do projeto");
     const drop=el("label","kpd-dropzone");drop.htmlFor=picker.id;drop.setAttribute("role","button");drop.setAttribute("tabindex","0");drop.setAttribute("aria-label","Selecionar pasta raiz do projeto");
     drop.setAttribute("style","display:flex!important;align-items:center!important;gap:16px!important;width:calc(100% - 42px)!important;min-height:116px!important;margin:0 21px!important;padding:18px!important;border:1px solid rgba(151,171,255,.42)!important;border-radius:18px!important;background:linear-gradient(135deg,rgba(91,112,190,.24),rgba(30,43,68,.88) 55%,rgba(19,27,43,.96))!important;box-shadow:0 12px 32px rgba(0,0,0,.22),inset 0 1px 0 rgba(255,255,255,.12)!important;color:#f4f6fc!important;text-align:left!important;cursor:pointer!important");
-    const dropIcon=el("span","kpd-drop-icon","↥"),dropCopy=el("span","kpd-drop-copy");
+    const dropIcon=el("span","kpd-drop-icon","📂"),dropCopy=el("span","kpd-drop-copy");
     dropIcon.setAttribute("style","display:grid!important;place-items:center!important;flex:0 0 48px!important;width:48px!important;height:48px!important;border:1px solid rgba(164,181,255,.42)!important;border-radius:14px!important;background:linear-gradient(145deg,rgba(129,151,255,.3),rgba(91,111,207,.12))!important;color:#c5d0ff!important;font-size:25px!important");
     dropCopy.setAttribute("style","display:flex!important;flex:1 1 auto!important;min-width:0!important;flex-direction:column!important;align-items:flex-start!important;gap:7px!important;text-align:left!important");
     const dropTitle=el("strong","","SELECIONE A PASTA DO PROJETO");
     dropTitle.setAttribute("style","display:block!important;color:#f4f6ff!important;font-size:12px!important;font-weight:850!important;line-height:1.4!important;letter-spacing:.055em!important");
-    const dropDescription=el("small","","Clique para procurar e selecionar a pasta raiz. O Project Doctor vai ler os arquivos localmente, sem enviar nada para a internet ou modificar seu projeto.");
-    dropDescription.setAttribute("style","display:block!important;max-width:390px!important;color:#b5c1d8!important;font-size:10px!important;font-weight:500!important;line-height:1.6!important;white-space:normal!important");
+    const dropDescription=el("small","","Clique para procurar e selecionar a pasta raiz. No navegador, a leitura é local e nada é enviado. Com servidor local ativo, você também pode analisar por caminho.");
+    dropDescription.setAttribute("style","display:block!important;max-width:430px!important;color:#b5c1d8!important;font-size:10px!important;font-weight:500!important;line-height:1.6!important;white-space:normal!important");
     dropCopy.append(dropTitle,dropDescription);
     const dropMeta=el("span","kpd-drop-meta","ESCOLHER PASTA  →");
     dropMeta.setAttribute("style","display:block!important;flex:0 0 auto!important;max-width:135px!important;padding:8px 10px!important;border:1px solid rgba(166,181,255,.3)!important;border-radius:10px!important;background:rgba(112,132,225,.17)!important;color:#d4dcff!important;font-size:9px!important;font-weight:800!important;line-height:1.4!important;text-align:center!important;overflow-wrap:anywhere!important");
     drop.append(picker,dropIcon,dropCopy,dropMeta);
+
+    const pathRow=el("div","kpd-path-row");
+    pathRow.setAttribute("style","display:none;gap:10px;align-items:center;margin:12px 21px 0 21px");
+    const pathInput=el("input","kpd-path-input");
+    pathInput.type="text";
+    pathInput.placeholder="Caminho local do projeto (ex.: C:\\Users\\Fatality\\meu-projeto)";
+    pathInput.setAttribute("aria-label","Caminho local do projeto");
+    pathInput.setAttribute("style","flex:1 1 auto;min-width:0;padding:11px 12px;border:1px solid rgba(151,171,255,.22);border-radius:12px;background:#151b29;color:#f4f6fc;font:12px/1.4 ui-monospace,SFMono-Regular,Consolas,monospace;outline:none");
+    const pathScan=el("button","kpd-secondary","Analisar caminho");
+    pathScan.type="button";
+    pathScan.disabled=true;
+    pathRow.append(pathInput,pathScan);
+
     const controls=el("div","kpd-controls");
     const scan=el("button","kpd-primary","Analisar projeto");scan.type="button";scan.disabled=true;
-    const exportJson=el("button","kpd-secondary","JSON ↓");exportJson.type="button";exportJson.disabled=true;exportJson.setAttribute("aria-label","Exportar relatório JSON");
-    const exportSarif=el("button","kpd-secondary","SARIF ↓");exportSarif.type="button";exportSarif.disabled=true;exportSarif.setAttribute("aria-label","Exportar relatório SARIF");
-    const exportMd=el("button","kpd-secondary","Markdown ↓");exportMd.type="button";exportMd.disabled=true;exportMd.setAttribute("aria-label","Exportar relatório Markdown");
+    const exportJson=el("button","kpd-secondary","JSON ↧");exportJson.type="button";exportJson.disabled=true;exportJson.setAttribute("aria-label","Exportar relatório JSON");
+    const exportSarif=el("button","kpd-secondary","SARIF ↧");exportSarif.type="button";exportSarif.disabled=true;exportSarif.setAttribute("aria-label","Exportar relatório SARIF");
+    const exportMd=el("button","kpd-secondary","Markdown ↧");exportMd.type="button";exportMd.disabled=true;exportMd.setAttribute("aria-label","Exportar relatório Markdown");
     const reset=el("button","kpd-reset","↺ Resetar análise");reset.type="button";reset.disabled=true;reset.setAttribute("aria-label","Limpar análise e selecionar outro projeto");
     controls.append(scan,exportJson,exportSarif,exportMd,reset);
     const status=el("div","kpd-status");status.setAttribute("role","status");status.append(el("span","kpd-status-dot"),el("span","","Aguardando seleção de projeto."));
@@ -525,9 +760,9 @@
     const footer=el("footer","kpd-footer");footer.append(el("span","","◈  SOMENTE LEITURA"),el("span","","Sem execução · Sem rede · Sem alterações"));
     const content=el("div","kpd-content");
     content.setAttribute("aria-label","Conteúdo do diagnóstico");
-    content.append(intro,guide,projectLabel,drop,controls,status,summaryHeading,summary,findingsHeading,findingsTools,results,footer);
+    content.append(intro,guide,projectLabel,drop,pathRow,controls,status,summaryHeading,summary,findingsHeading,findingsTools,results,footer);
     panel.append(header,content);root.append(launcher,panel);document.body.append(root);
-    let selected=[],lastReport=null,activeFilter="all";
+    let selected=[],lastReport=null,activeFilter="all",serverApiAvailable=false;
     const filterDefs=[["all","Todos"],["critical","Críticos"],["high","Altos"],["medium","Médios"],["low","Baixos"]];
     const filterButtons=new Map();
     for(const [key,label] of filterDefs){const b=el("button","kpd-filter",label);b.type="button";if(key==="all")b.classList.add("is-active");b.setAttribute("aria-pressed",key==="all"?"true":"false");b.addEventListener("click",()=>{activeFilter=key;for(const [k,node] of filterButtons){node.classList.toggle("is-active",k===key);node.setAttribute("aria-pressed",k===key?"true":"false");}renderFindings();});filters.append(b);filterButtons.set(key,b);}
@@ -593,33 +828,75 @@
         summary.append(card);
       }
     }
-    launcher.addEventListener("click",()=>{panel.hidden=!panel.hidden;});
-    close.addEventListener("click",()=>{panel.hidden=true;});
+    launcher.addEventListener("click",()=>{if(standalone){panel.hidden=false;return;} panel.hidden=!panel.hidden;});
+    close.addEventListener("click",()=>{if(standalone) return; panel.hidden=true;});
     drop.addEventListener("keydown",event=>{if(event.key==="Enter"||event.key===" "){event.preventDefault();picker.click();}});
-    picker.addEventListener("change",()=>{
-      selected=Array.from(picker.files||[]);lastReport=null;scan.disabled=selected.length===0;exportJson.disabled=exportMd.disabled=exportSarif.disabled=true;reset.disabled=selected.length===0;
-      summary.replaceChildren();results.replaceChildren();search.value="";activeFilter="all";
+    function updateActionState(){
+      const hasFiles = selected.length > 0;
+      const hasPath = pathInput.value.trim().length > 0;
+      scan.disabled = !(hasFiles || (serverApiAvailable && hasPath));
+      pathScan.disabled = !(serverApiAvailable && hasPath);
+      reset.disabled = !(hasFiles || hasPath || !!lastReport);
+    }
+    function clearReportView(){
+      lastReport=null;
+      summary.replaceChildren();
+      results.replaceChildren();
+      findingsCount.textContent="Aguardando análise";
+      exportJson.disabled=exportMd.disabled=exportSarif.disabled=true;
+      search.value="";
+      activeFilter="all";
       for(const [key,node] of filterButtons){node.classList.toggle("is-active",key==="all");node.setAttribute("aria-pressed",key==="all"?"true":"false");}
+    }
+    picker.addEventListener("change",()=>{
+      selected=Array.from(picker.files||[]);
+      clearReportView();
+      scan.classList.remove("critical-found","kpd-scan-busy");
+      panel.classList.remove("critical-found");
       const folder=selected.length?pathOf(selected[0]).split("/")[0]:"";
       drop.classList.toggle("has-files",selected.length>0);
-      dropMeta.textContent=selected.length?selected.length+" arquivos · "+folder:"Clique para procurar uma pasta";
-      setStatus(selected.length?"Pasta pronta. A análise só começa quando você clicar.":"Aguardando seleção de projeto.");
-      findingsCount.textContent="Aguardando análise";
+      dropMeta.textContent=selected.length?selected.length+" arquivos · "+folder:(serverApiAvailable?"ESCOLHER PASTA  →":"Clique para procurar uma pasta");
+      setStatus(selected.length?"Pasta pronta. A análise só começa quando você clicar.":(serverApiAvailable?"Selecione uma pasta ou informe um caminho local.":"Aguardando seleção de projeto."));
+      updateActionState();
     });
+    pathInput.addEventListener("input",()=>{
+      if(!lastReport) setStatus(pathInput.value.trim() ? (serverApiAvailable?"Caminho pronto para análise pelo servidor local.":"Servidor local não detectado; use a seleção de pasta.") : (serverApiAvailable?"Selecione uma pasta ou informe um caminho local.":"Aguardando seleção de projeto."));
+      updateActionState();
+    });
+    pathInput.addEventListener("keydown",(event)=>{ if(event.key==="Enter" && !pathScan.disabled){ event.preventDefault(); pathScan.click(); } });
     search.addEventListener("input",renderFindings);
     function download(name,content,type){
       const blob=new Blob([content],{type}),url=URL.createObjectURL(blob),a=el("a");a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
     }
-    scan.addEventListener("click",async()=>{
-      scan.disabled=true;scan.textContent="Analisando…";setStatus("Lendo e verificando arquivos selecionados…","busy");
+    async function runScanFromFiles(){
+      scan.disabled=true;pathScan.disabled=true;scan.textContent="Analisando…";setStatus("Lendo e verificando arquivos selecionados…","busy");
       scan.classList.add("kpd-scan-busy");
+      scan.classList.remove("critical-found");
       panel.classList.remove("critical-found");
       try{
         if(selected.length>MAX_FILES)throw new Error("Limite de 10.000 arquivos por análise excedido.");
         const prepared=[];let bytes=0;let readCount=0;
+        const projectRootGuess = detectProjectRoot(selected);
+        let ignoreText = "";
+        let configText = "";
+        for(const file of selected){
+          const path=pathOf(file);
+          if(!path || ignored(path)) continue;
+          const lower = path.toLowerCase();
+          const base = lower.split("/").pop();
+          const inRoot = !projectRootGuess || path === projectRootGuess + "/" + base;
+          if (inRoot && base === ".kore-doctorignore") { try { ignoreText = await file.text(); } catch(_e) { ignoreText = ""; } }
+          if (inRoot && base === "kore-doctor.toml") { try { configText = await file.text(); } catch(_e) { configText = ""; } }
+        }
+        const scanOptions = { ignoreText, configText };
         for(const file of selected){
           const path=pathOf(file),dot=path.lastIndexOf("."),ext=dot>=0?path.slice(dot).toLowerCase():"";
-          if(!path||ignored(path))continue;
+          if(!path) continue;
+          // Respeita ignore por nome de diretório já aqui para não ler bytes desnecessários.
+          if(ignored(path)) continue;
+          const base = path.split("/").pop().toLowerCase();
+          if (base === ".kore-doctorignore" || base === "kore-doctor.toml") { continue; }
+
           let content;
           if(SOURCE_EXT.has(ext)&&file.size<=MAX_FILE_BYTES){
             bytes+=file.size||0;
@@ -630,35 +907,87 @@
           }
           prepared.push({name:file.name,webkitRelativePath:file.webkitRelativePath,size:file.size,__kpdText:content});
         }
-        lastReport=scanFiles(prepared);renderSummary();renderFindings();
-        setStatus("Análise concluída · "+lastReport.summary.findings+" achados para revisão.","success");
-        exportJson.disabled=exportMd.disabled=exportSarif.disabled=false;reset.disabled=false;
-        // Adicionar classe CSS quando há achados críticos
-        if(lastReport.summary.findings_by_severity.critical > 0){
-          scan.classList.add("critical-found");
-          panel.classList.add("critical-found");
-        } else {
-          scan.classList.remove("critical-found");
-          panel.classList.remove("critical-found");
-        }
-      }catch(error){lastReport=null;setStatus("Não foi possível concluir: "+(error&&error.message?error.message:"erro inesperado"),"error");}
-      finally{scan.disabled=selected.length===0;scan.textContent="Analisar novamente";scan.classList.remove("kpd-scan-busy");panel.classList.remove("critical-found");}
-    });
-    reset.addEventListener("click",()=>{
-      selected=[];lastReport=null;activeFilter="all";picker.value="";search.value="";
-      scan.disabled=true;scan.textContent="Analisar projeto";
-      exportJson.disabled=true;exportMd.disabled=true;exportSarif.disabled=true;reset.disabled=true;
-      drop.classList.remove("has-files");dropMeta.textContent="Clique para procurar uma pasta";
-      summary.replaceChildren();results.replaceChildren();
-      for(const [key,node] of filterButtons){node.classList.toggle("is-active",key==="all");node.setAttribute("aria-pressed",key==="all"?"true":"false");}
-      findingsCount.textContent="Aguardando análise";
-      setStatus("Análise limpa. Selecione uma nova pasta para começar novamente.","success");
-    });
+        lastReport=scanFiles(prepared, scanOptions);
+        lastReport.engine = "browser-js";
+        renderSummary();renderFindings();
+        const ignoredCount = (lastReport.summary && lastReport.summary.skippedIgnored) || 0;
+        const ignoredNote = ignoredCount ? " · "+ignoredCount+" ignorado(s)" : "";
+        setStatus("Análise concluída · "+lastReport.summary.findings+" achados para revisão"+ignoredNote+" · modo navegador (JS).","success");
+        exportJson.disabled=exportMd.disabled=exportSarif.disabled=false;
+        const severity = (lastReport.summary && (lastReport.summary.severity || lastReport.summary.findings_by_severity)) || {};
+        const criticalCount = Number(severity.critical || 0);
+        scan.classList.toggle("critical-found", criticalCount > 0);
+        panel.classList.toggle("critical-found", criticalCount > 0);
+      }catch(error){
+        lastReport=null;
+        scan.classList.remove("critical-found");
+        panel.classList.remove("critical-found");
+        setStatus("Não foi possível concluir: "+(error&&error.message?error.message:"erro inesperado"),"error");
+      }
+      finally{scan.classList.remove("kpd-scan-busy");scan.textContent="Analisar novamente";updateActionState();}
+    }
+    async function runScanFromPath(){
+      const projectPath = pathInput.value.trim();
+      if(!projectPath) return;
+      if(!serverApiAvailable){ setStatus("Servidor local não detectado. Inicie com `python -m kore_project_doctor --serve` ou use a seleção de pasta.","error"); return; }
+      scan.disabled=true;pathScan.disabled=true;scan.textContent="Analisando…";pathScan.textContent="Analisando…";
+      setStatus("Analisando caminho local pelo servidor…","busy");
+      scan.classList.add("kpd-scan-busy");
+      scan.classList.remove("critical-found");
+      panel.classList.remove("critical-found");
+      try{
+        lastReport = await scanViaServerApi(projectPath);
+        lastReport.engine = lastReport.engine || "python-server";
+        renderSummary();renderFindings();
+        const where = lastReport.projectPath ? (" · " + lastReport.projectPath) : "";
+        setStatus("Análise concluída · "+lastReport.summary.findings+" achados para revisão"+where+" · modo servidor local (Python).","success");
+        exportJson.disabled=exportMd.disabled=exportSarif.disabled=false;
+        const severity = (lastReport.summary && (lastReport.summary.severity || lastReport.summary.findings_by_severity)) || {};
+        const criticalCount = Number(severity.critical || 0);
+        scan.classList.toggle("critical-found", criticalCount > 0);
+        panel.classList.toggle("critical-found", criticalCount > 0);
+      }catch(error){
+        lastReport=null;
+        scan.classList.remove("critical-found");
+        panel.classList.remove("critical-found");
+        setStatus("Não foi possível concluir: "+(error&&error.message?error.message:"erro inesperado"),"error");
+      }
+      finally{scan.classList.remove("kpd-scan-busy");scan.textContent="Analisar novamente";pathScan.textContent="Analisar caminho";updateActionState();}
+    }
+    scan.addEventListener("click",async()=>{ if(selected.length>0) return runScanFromFiles(); if(serverApiAvailable && pathInput.value.trim()) return runScanFromPath(); });
+    pathScan.addEventListener("click",runScanFromPath);
     exportJson.addEventListener("click",()=>{if(lastReport)download("kore-project-doctor-report.json",JSON.stringify(lastReport,null,2),"application/json");});
     exportSarif.addEventListener("click",()=>{if(lastReport)download("kore-project-doctor-report.sarif",JSON.stringify(sarifReport(lastReport),null,2),"application/sarif+json");});
     exportMd.addEventListener("click",()=>{if(lastReport)download("kore-project-doctor-report.md",markdownReport(lastReport),"text/markdown;charset=utf-8");});
-    globalThis.__kpdEscapeHandler=event=>{if(event.key==="Escape"&&!panel.hidden)panel.hidden=true;};
+    reset.addEventListener("click",()=>{
+      selected=[];picker.value="";pathInput.value="";
+      clearReportView();
+      scan.classList.remove("critical-found","kpd-scan-busy");
+      panel.classList.remove("critical-found");
+      scan.textContent="Analisar projeto";
+      drop.classList.remove("has-files");
+      dropMeta.textContent=serverApiAvailable?"ESCOLHER PASTA  →":"Clique para procurar uma pasta";
+      updateActionState();
+      setStatus(serverApiAvailable?"Análise limpa. Selecione uma pasta ou informe um caminho local.":"Análise limpa. Selecione uma nova pasta para começar novamente.","success");
+    });
+
+    globalThis.__kpdEscapeHandler=event=>{if(event.key==="Escape"&&!panel.hidden&&!standalone)panel.hidden=true;};
     document.addEventListener("keydown",globalThis.__kpdEscapeHandler);
+    if(standalone){ launcher.hidden=true; close.hidden=true; }
+
+    detectServerApi().then((available)=>{
+      serverApiAvailable = !!available;
+      pathRow.style.display = serverApiAvailable ? "flex" : "none";
+      if (serverApiAvailable) {
+        dropDescription.textContent = "Selecione uma pasta para análise no navegador ou informe um caminho local para o servidor analisar.";
+        if (!selected.length) dropMeta.textContent = "ESCOLHER PASTA  →";
+        if (!selected.length && !pathInput.value.trim()) setStatus("Selecione uma pasta ou informe um caminho local para analisar.");
+      } else {
+        dropDescription.textContent = "Clique para procurar e selecionar a pasta raiz. A análise roda localmente no navegador, sem enviar nada para a internet ou modificar seu projeto.";
+        setStatus("Aguardando seleção de projeto.");
+      }
+      updateActionState();
+    });
   }
   if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",init,{once:true});else init();
 })();
